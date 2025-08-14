@@ -1,6 +1,6 @@
 "use client";
 
-import { DropdownMenuList } from "@/components/common/DropdownMenuList";
+import { DropdownMenuList } from "@/components/shared/navigation/DropdownMenuList";
 import { useDeletePost, usePost } from "@/hooks/queries/usePostQueries";
 import { useAuth } from "@/hooks/queries/useUserQueries";
 import { DropdownActionItem } from "@/types/dropdown";
