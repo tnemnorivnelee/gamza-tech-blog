@@ -1,10 +1,12 @@
 import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 import {
+  bucketDomainOf,
   buildImageKey,
   determineContentType,
   extractKey,
   generateSafeKey,
+  moveKeys,
 } from './image-key.js';
 import { InMemoryImageStorage } from './in-memory-image-storage.js';
 
@@ -113,6 +115,74 @@ describe('extractKey (옛 S3ImageValidator.extractKey)', () => {
   });
 });
 
+describe('moveKeys (옛 S3ImageStorageImpl.move의 앞부분)', () => {
+  const BUCKET = 'https://example-bucket.s3.ap-northeast-2.amazonaws.com/';
+
+  it('파일 이름은 그대로 두고 폴더만 바꾼다', () => {
+    expect(
+      moveKeys(BUCKET, `${BUCKET}tmp_images/${UUID}_a.png`, 'post-images/12'),
+    ).toEqual({
+      sourceKey: `tmp_images/${UUID}_a.png`,
+      destKey: `post-images/12/${UUID}_a.png`,
+    });
+  });
+
+  it('원본 키가 여러 단계여도 마지막 조각만 파일 이름으로 쓴다', () => {
+    expect(
+      moveKeys(BUCKET, `${BUCKET}a/b/c.png`, 'post-images/1').destKey,
+    ).toBe('post-images/1/c.png');
+  });
+
+  it.each(['', '   '])('대상 폴더가 비면(%j) U011이다', (destPrefix) => {
+    expect(() =>
+      moveKeys(BUCKET, `${BUCKET}tmp_images/a.png`, destPrefix),
+    ).toThrow(
+      expect.objectContaining({
+        errorCode: ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+      }) as Error,
+    );
+  });
+
+  // 옛 코드는 대상 폴더를 먼저 보고 그다음에 키를 꺼냈다. 둘 다 틀리면 대상 폴더 쪽 오류가 난다.
+  it('대상 폴더가 비었으면 원본 주소가 남의 것이어도 U011이 먼저다', () => {
+    expect(() =>
+      moveKeys(BUCKET, 'https://avatars.githubusercontent.com/u/1', ''),
+    ).toThrow(
+      expect.objectContaining({
+        errorCode: ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+      }) as Error,
+    );
+  });
+
+  it('원본 주소가 이 저장소 것이 아니면 키 꺼내기 오류(U012)다', () => {
+    expect(() =>
+      moveKeys(
+        BUCKET,
+        'https://avatars.githubusercontent.com/u/1',
+        'post-images/1',
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        errorCode: ErrorCode.PROFILE_IMAGE_DELETE_FAILED,
+      }) as Error,
+    );
+  });
+});
+
+describe('bucketDomainOf (옛 PostImageServiceUtil.getBucketDomain)', () => {
+  it('진짜 AWS 주소는 옛 값 "<버킷>.s3.<리전>.amazonaws.com"이 된다', () => {
+    expect(
+      bucketDomainOf('https://example-bucket.s3.ap-northeast-2.amazonaws.com/'),
+    ).toBe('example-bucket.s3.ap-northeast-2.amazonaws.com');
+  });
+
+  it('시험용 엔드포인트 주소는 "<호스트>/<버킷>"이 된다', () => {
+    expect(bucketDomainOf('http://127.0.0.1:9090/gamza-dev-images/')).toBe(
+      '127.0.0.1:9090/gamza-dev-images',
+    );
+  });
+});
+
 describe('InMemoryImageStorage', () => {
   const file = (originalName: string) => ({
     originalName,
@@ -147,5 +217,55 @@ describe('InMemoryImageStorage', () => {
     ).rejects.toMatchObject({
       errorCode: ErrorCode.PROFILE_IMAGE_DELETE_FAILED,
     });
+  });
+
+  it('옮기면 새 폴더에 같은 내용이 생기고 원래 자리는 비고, 새 주소를 준다', async () => {
+    const storage = new InMemoryImageStorage();
+    const url = await storage.uploadFile(file('a.png'), 'tmp_images');
+    const fileName = url.slice(url.lastIndexOf('/') + 1);
+
+    const moved = await storage.move(url, 'post-images/7');
+
+    expect(moved).toBe(`${storage.bucketUrl}post-images/7/${fileName}`);
+    expect([...storage.files.keys()]).toEqual([`post-images/7/${fileName}`]);
+    expect(
+      storage.files.get(`post-images/7/${fileName}`)?.buffer.toString(),
+    ).toBe('abc');
+  });
+
+  it('원본이 없으면 U011이다(진짜 S3의 복사 실패와 같다)', async () => {
+    const storage = new InMemoryImageStorage();
+
+    await expect(
+      storage.move(`${storage.bucketUrl}tmp_images/none.png`, 'post-images/7'),
+    ).rejects.toMatchObject({
+      errorCode: ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+    });
+  });
+
+  it('남의 주소를 옮기려 하면 U012로 거부하고 아무것도 바꾸지 않는다', async () => {
+    const storage = new InMemoryImageStorage();
+    await storage.uploadFile(file('a.png'), 'tmp_images');
+
+    await expect(
+      storage.move(
+        'https://avatars.githubusercontent.com/u/1',
+        'post-images/7',
+      ),
+    ).rejects.toMatchObject({
+      errorCode: ErrorCode.PROFILE_IMAGE_DELETE_FAILED,
+    });
+    expect(storage.files.size).toBe(1);
+  });
+
+  // 옛 규칙은 "시작"이 아니라 "포함"이다. 주소 앞에 다른 것이 붙어 있어도 버킷 도메인이 들어 있으면 이 저장소의 이미지다.
+  it.each([
+    ['https://in-memory-bucket.test/post-images/1/a.png', true],
+    ['http://in-memory-bucket.test/a.png', true],
+    ['https://cdn.example/?u=in-memory-bucket.test/a.png', true],
+    ['https://avatars.githubusercontent.com/u/1', false],
+    ['https://in-memory-bucket.tes/a.png', false],
+  ])('ownsUrl(%s)는 %s다', (url, expected) => {
+    expect(new InMemoryImageStorage().ownsUrl(url)).toBe(expected);
   });
 });

@@ -1,8 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { BusinessException } from '../../common/error/business.exception.js';
+import { ErrorCode } from '../../common/error/error-code.js';
 import {
+  bucketDomainOf,
   buildImageKey,
   determineContentType,
   extractKey,
+  moveKeys,
 } from './image-key.js';
 import { type ImageFile, ImageStorage } from './image-storage.js';
 
@@ -30,5 +34,32 @@ export class InMemoryImageStorage extends ImageStorage {
     } catch (error) {
       return Promise.reject(error as Error);
     }
+  }
+
+  // 원본이 없으면 진짜 S3의 복사 실패(NoSuchKey)처럼 U011이다.
+  move(sourceUrl: string, destPrefix: string): Promise<string> {
+    try {
+      const { sourceKey, destKey } = moveKeys(
+        this.bucketUrl,
+        sourceUrl,
+        destPrefix,
+      );
+      const file = this.files.get(sourceKey);
+      if (!file) {
+        throw new BusinessException(
+          ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+          '이미지 이동 중 오류가 발생했습니다.',
+        );
+      }
+      this.files.set(destKey, file);
+      this.files.delete(sourceKey);
+      return Promise.resolve(`${this.bucketUrl}${destKey}`);
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
+  }
+
+  ownsUrl(url: string): boolean {
+    return url.includes(bucketDomainOf(this.bucketUrl));
   }
 }

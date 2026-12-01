@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { BusinessException } from '../../common/error/business.exception.js';
@@ -71,6 +72,53 @@ const newClient = () =>
     forcePathStyle: true,
     credentials: { accessKeyId: 'dummy', secretAccessKey: 'dummy' },
   });
+
+// 네트워크를 쓰지 않는다. 클라이언트는 만들기만 하고 요청을 보내지 않는다.
+describe('S3ImageStorage.ownsUrl (옛 PostImageServiceUtil의 버킷 도메인 포함 검사)', () => {
+  const aws = new S3ImageStorage(
+    newClient(),
+    'example-bucket',
+    bucketUrlOf('example-bucket', 'ap-northeast-2'),
+  );
+
+  afterAll(() => {
+    aws.onModuleDestroy();
+  });
+
+  it.each([
+    [
+      'https://example-bucket.s3.ap-northeast-2.amazonaws.com/post-images/1/a.png',
+      true,
+    ],
+    // 옛 규칙은 "포함"이다. http든 https든, 앞에 무엇이 붙든 도메인이 들어 있으면 이 저장소의 이미지다.
+    ['http://example-bucket.s3.ap-northeast-2.amazonaws.com/a.png', true],
+    [
+      'https://x.test/?u=example-bucket.s3.ap-northeast-2.amazonaws.com/a.png',
+      true,
+    ],
+    ['https://other-bucket.s3.ap-northeast-2.amazonaws.com/a.png', false],
+    ['https://example-bucket.s3.us-east-1.amazonaws.com/a.png', false],
+    ['https://avatars.githubusercontent.com/u/1', false],
+  ])('진짜 AWS 주소: %s → %s', (url, expected) => {
+    expect(aws.ownsUrl(url)).toBe(expected);
+  });
+
+  it('시험용 엔드포인트는 "<호스트>/<버킷>"이 들어 있어야 한다', () => {
+    const local = new S3ImageStorage(
+      newClient(),
+      BUCKET,
+      bucketUrlOf(BUCKET, 'ap-northeast-2', ENDPOINT),
+    );
+    try {
+      expect(local.ownsUrl(`${ENDPOINT}/${BUCKET}/tmp_images/a.png`)).toBe(
+        true,
+      );
+      expect(local.ownsUrl(`${ENDPOINT}/other-bucket/a.png`)).toBe(false);
+    } finally {
+      local.onModuleDestroy();
+    }
+  });
+});
 
 describe.skipIf(!reachable)('S3ImageStorage (가짜 S3: S3Mock)', () => {
   const client = newClient();
@@ -169,6 +217,69 @@ describe.skipIf(!reachable)('S3ImageStorage (가짜 S3: S3Mock)', () => {
       'x-amz-acl',
     );
     expect(sent[0]['content-type']).toBe('image/png');
+  });
+
+  // 옛 move: 같은 버킷 안에서 복사한 뒤 원본을 지운다. 글 쓰기가 임시 이미지(tmp_images)를 글 폴더로 옮길 때 쓴다.
+  describe('move', () => {
+    it('옮기면 새 주소에서 같은 내용과 Content-Type으로 읽히고 원래 주소는 404다', async () => {
+      const url = await upload('moved.png', 'move-bytes');
+      const fileName = url.slice(url.lastIndexOf('/') + 1);
+      const dest = `${folder}/post-images/7`;
+
+      const moved = await storage.move(url, dest);
+      created.push(moved.slice(bucketUrl.length));
+
+      expect(moved).toBe(`${bucketUrl}${dest}/${fileName}`);
+      const res = await fetch(moved);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('image/png');
+      expect(await res.text()).toBe('move-bytes');
+      expect((await fetch(url)).status).toBe(404);
+    });
+
+    it('원본이 없으면 원인을 로그에 남기고 U011로 던지며 대상에 아무것도 생기지 않는다', async () => {
+      const error = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      const missing = `${bucketUrl}${folder}/missing.png`;
+      try {
+        await expect(
+          storage.move(missing, `${folder}/post-images/8`),
+        ).rejects.toMatchObject({
+          errorCode: ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+        });
+        expect(error).toHaveBeenCalledOnce();
+        expect(String(error.mock.calls[0][0])).toContain(
+          `sourceKey=${folder}/missing.png`,
+        );
+      } finally {
+        error.mockRestore();
+      }
+      expect(
+        (await fetch(`${bucketUrl}${folder}/post-images/8/missing.png`)).status,
+      ).toBe(404);
+    });
+
+    // 옛 코드는 키를 꺼낸 뒤에 try를 열었다. 그래서 이 오류는 U011로 바뀌지 않고 키 꺼내기 오류(U012) 그대로다.
+    it('남의 주소는 U012로 거부한다', async () => {
+      const error = await storage
+        .move('https://avatars.githubusercontent.com/u/1', 'x')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BusinessException);
+      expect(error).toMatchObject({
+        errorCode: ErrorCode.PROFILE_IMAGE_DELETE_FAILED,
+      });
+    });
+
+    it('대상 폴더가 비면 U011이고 원본은 그대로다', async () => {
+      const url = await upload('stay.png', 'stay');
+
+      await expect(storage.move(url, '  ')).rejects.toMatchObject({
+        errorCode: ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+      });
+      expect(await (await fetch(url)).text()).toBe('stay');
+    });
   });
 
   it('주소로 지우면 파일이 사라진다', async () => {

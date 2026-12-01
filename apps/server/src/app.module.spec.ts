@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { AppModule } from './app.module.js';
-import { FetchGithubClient } from './modules/auth/fetch-github-client.js';
-import { GithubClient } from './modules/auth/github-client.js';
+import { FetchGithubClient } from './infra/github/fetch-github-client.js';
+import { GithubClient } from './infra/github/github-client.js';
 import { JwtTokenService } from './modules/auth/jwt-token.service.js';
 import { RedisTokenStore } from './modules/auth/redis-token-store.js';
 import { TokenStore } from './modules/auth/token-store.js';

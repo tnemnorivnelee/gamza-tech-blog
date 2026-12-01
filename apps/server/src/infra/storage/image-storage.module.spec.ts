@@ -51,5 +51,20 @@ describe('ImageStorageModule 기본 연결', () => {
     await expect(storage.deleteByUrl('https://x.test/a.png')).rejects.toThrow(
       '이미지 저장소가 설정되지 않았다',
     );
+    await expect(
+      storage.move('https://x.test/tmp_images/a.png', 'post-images/1'),
+    ).rejects.toThrow('이미지 저장소가 설정되지 않았다');
+  });
+
+  // 버킷이 없으니 글 본문의 어떤 이미지 주소도 이 저장소 것으로 보지 않는다(옮기지도 지우지도 않는다).
+  it('설정되지 않은 저장소는 어떤 주소도 자기 것으로 보지 않는다', () => {
+    const storage: ImageStorage = new UnconfiguredImageStorage();
+
+    expect(
+      storage.ownsUrl(
+        'https://example-bucket.s3.ap-northeast-2.amazonaws.com/a.png',
+      ),
+    ).toBe(false);
+    expect(storage.ownsUrl('')).toBe(false);
   });
 });
