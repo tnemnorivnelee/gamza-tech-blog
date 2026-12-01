@@ -55,6 +55,8 @@ const TRIAL = {
     'getPendingUsers',
     'getIntroList',
     'publishPost',
+    'revisePost',
+    'removePost',
   ],
   models: ['Pageable'],
 };
