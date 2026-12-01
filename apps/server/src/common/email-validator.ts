@@ -39,7 +39,7 @@ const MAX_LABEL_LENGTH = 63;
 // Java의 IDN.toASCII가 거부하는 경우를 흉내 낸다: 라벨이 비었거나 63자를 넘거나(변환 뒤), 전체가 255자를 넘는 경우다.
 // shortcut: ASCII가 아닌 도메인의 변환은 Java(IDNA2003)가 아니라 Node(UTS46)가 한다. 한글·유니코드 도메인의 경계 사례가 다를 수 있다.
 function fitsAsciiLimits(domain: string): boolean {
-  const isAscii = [...domain].every((ch) => ch.charCodeAt(0) < 0x80);
+  const isAscii = /^\p{ASCII}*$/u.test(domain);
   const ascii = isAscii ? domain : domainToASCII(domain);
   if (ascii === '' || ascii.length > MAX_DOMAIN_LENGTH) return false;
   return ascii

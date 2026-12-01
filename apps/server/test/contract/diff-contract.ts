@@ -228,7 +228,7 @@ function diffModel(
   const gotNames = Object.keys(got.properties).sort();
   if (JSON.stringify(wantNames) !== JSON.stringify(gotNames)) {
     problems.push(
-      `${name}: 필드가 다르다 (계약 ${wantNames}, 서버 ${gotNames})`,
+      `${name}: 필드가 다르다 (계약 ${wantNames.join(',')}, 서버 ${gotNames.join(',')})`,
     );
   }
 

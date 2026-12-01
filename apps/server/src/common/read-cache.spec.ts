@@ -28,7 +28,11 @@ describe('ReadCache.cached', () => {
     await cache.cached('allTags', 'k', () => Promise.resolve(1));
     await cache.cached('allTags', 'other', () => Promise.resolve(2));
     await cache.cached('introsList', 'k', () => Promise.resolve(3));
-    expect([...redis.values.entries()].sort()).toEqual([
+    expect(
+      [...redis.values.entries()].sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      ),
+    ).toEqual([
       ['cache:allTags:k', '1'],
       ['cache:allTags:other', '2'],
       ['cache:introsList:k', '3'],

@@ -9,6 +9,8 @@ export class FieldError {
   ) {}
 
   static of(field: string, value: unknown, reason: string): FieldError {
+    // 거부된 값은 타입을 가리지 않고 String()으로 바꿔 싣는 것이 의도다.
+    // oxlint-disable-next-line typescript/no-base-to-string
     return new FieldError(field, value == null ? '' : String(value), reason);
   }
 }

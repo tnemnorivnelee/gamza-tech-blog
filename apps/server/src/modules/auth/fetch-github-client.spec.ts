@@ -23,6 +23,8 @@ const reply = (body: unknown, status = 200) =>
 // 마지막으로 보낸 요청의 주소와 설정.
 const sent = () => {
   const [url, init] = fetchMock.mock.lastCall ?? [];
+  // 시험 대상은 주소를 문자열로 넘긴다. Request 객체는 오지 않는다.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return { url: String(url), init: init ?? {} };
 };
 // 오류 메시지를 꺼내 보는 도구(던져야 하는 시험에서 쓴다).

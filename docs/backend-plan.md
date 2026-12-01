@@ -36,7 +36,7 @@
 ## 3. 기술 스택
 
 - **Node 24(LTS) + NestJS 12 + TypeScript strict + Express** [제안]. Nest 12 CLI의 개발 의존성이 Node `^22.22.3 || ^24.15 || >=26`을 요구한다(로컬 22.21.1로는 설치가 막히는 것을 확인했다). Nest 12 공식 템플릿의 `@types/node`도 24 기준이라 Node 24로 정했다. Fastify는 이 규모에서 얻는 게 없다.
-- **테스트는 vitest, 린트는 oxlint, 모듈은 ESM** [제안]. Nest 12 공식 템플릿의 기본값이다. Jest·ESLint와 사용법이 거의 같고, 기본값을 거스르면 설정을 직접 유지해야 한다. 우리 쪽 변경은 `any` 금지(`no-explicit-any: error`)를 켠 것뿐이다. 템플릿의 `oxlint.json`은 oxlint가 자동으로 읽지 않는 이름이라 `.oxlintrc.json`으로 바꿨다(이전 이름에서는 `any`가 통과함을 확인).
+- **테스트는 vitest, 린트는 oxlint, 모듈은 ESM** [제안]. Nest 12 공식 템플릿의 기본값이다. Jest·ESLint와 사용법이 거의 같고, 기본값을 거스르면 설정을 직접 유지해야 한다. 우리 쪽 변경은 `any` 금지(`no-explicit-any: error`)를 켠 것뿐이다. 템플릿의 `oxlint.json`은 oxlint가 자동으로 읽지 않는 이름이라 `.oxlintrc.json`으로 바꿨다(이전 이름에서는 `any`가 통과함을 확인). 2026-12-01에 두 가지를 더했다(#70). ① 같은 설정에 있던 `no-floating-promises`가 타입을 읽는 도구가 없어서 한 번도 작동하지 않은 것을 확인하고, `oxlint-tsgolint`로 타입 인식을 켜서 `error`로 올렸다(`await`를 빠뜨리면 CI가 막는다). ② 커밋하면 husky + lint-staged가 바뀐 `apps/server`의 `.ts`·`.mjs`만 prettier로 정리하고 oxlint로 검사한다(프론트와 같은 방식). prettier 모양은 그대로이고, CI의 prettier 검사와 에디터 설정은 넣지 않기로 했다.
 - **패키지 매니저는 yarn** [제안]. 프론트와 같은 습관을 유지한다.
 - **검증은 class-validator DTO** [제안]. `@nestjs/swagger`가 클래스 데코레이터에서 스키마를 뽑아서, zod를 쓰면 어댑터가 하나 더 필요하다.
 - **설정은 `@nestjs/config` + 시작 시 검증** [제안]. 환경변수가 하나라도 빠지면 부팅을 실패시킨다. 운영 중에 터지는 것보다 낫다.
