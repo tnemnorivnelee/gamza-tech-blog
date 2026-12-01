@@ -38,6 +38,22 @@ class MinDecodedBytes implements ValidatorConstraintInterface {
   }
 }
 
+// 위 MinDecodedBytes의 짝이다. Base64로 풀었을 때 바이트 수가 정확히 같아야 한다. AES-256 키는 32바이트여야 하고,
+// 더 긴 값을 잘라 쓰거나 해시로 줄여 쓰지 않는다(키가 어떻게 쓰이는지 한눈에 보이게 하려는 것이다).
+@ValidatorConstraint({ name: 'exactDecodedBytes' })
+class ExactDecodedBytes implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments) {
+    const [bytes] = args.constraints as [number];
+    return (
+      typeof value === 'string' && Buffer.from(value, 'base64').length === bytes
+    );
+  }
+
+  defaultMessage(args: ValidationArguments) {
+    return `${args.property}는 Base64로 풀었을 때 정확히 ${String(args.constraints[0])}바이트여야 합니다`;
+  }
+}
+
 // 이동 주소의 location 한 칸(서브도메인 이름)의 모양.
 const LOCATION_LABEL = /^[a-z0-9-]+$/;
 
@@ -141,6 +157,13 @@ export class EnvironmentVariables {
     protocols: ['http', 'https'],
   })
   S3_ENDPOINT?: string;
+
+  // GitHub 액세스 토큰을 DB에 저장할 때 쓰는 암호화 키(AES-256-GCM). 운영에서는 필수다. 개발에서 비워 두면 서버는 뜨지만 로그인 때 토큰 저장이 실패한다
+  // (로그에 경고만 남고 로그인은 성공한다). 값이 있으면 개발에서도 모양을 검사한다. 비밀이라서 검증 메시지에 값을 싣지 않는다.
+  @RequiredInProduction()
+  @IsBase64()
+  @Validate(ExactDecodedBytes, [32])
+  GITHUB_TOKEN_ENCRYPTION_KEY?: string;
 
   // GitHub OAuth 앱 정보(로그인에 쓴다). 운영에서는 필수이고, 그 밖에서는 비워 두면 서버는 뜨지만 로그인 요청에서 막힌다
   // (OAuth 앱을 만들기 전에도 개발 서버를 띄울 수 있게 한다). GITHUB_CLIENT_SECRET은 비밀이다. 검증 메시지에 값을 싣지 않는다.

@@ -8,6 +8,8 @@ const github = {
   GITHUB_CLIENT_ID: 'test-client-id',
   GITHUB_CLIENT_SECRET: Buffer.alloc(8, 's').toString('hex'),
   GITHUB_REDIRECT_URI: 'http://localhost:3000/login/oauth2/code/github',
+  // 토큰 암호화 키(32바이트). 시험용 가짜 값이고, 파일에 적지 않고 계산한다.
+  GITHUB_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 'k').toString('base64'),
 };
 // 운영에서는 DB 주소도 필수다. 시험용 가짜 값이고, 비밀번호는 파일에 적지 않고 계산한다.
 const DB_PASSWORD = Buffer.alloc(8, 'd').toString('hex');
@@ -352,6 +354,76 @@ describe('validateEnv', () => {
       expect(() => validateEnv({ ...base, ...config })).toThrow(
         '환경변수가 올바르지 않습니다',
       );
+    });
+  });
+
+  describe('GitHub 토큰 암호화 키', () => {
+    const key = (bytes: number) => Buffer.alloc(bytes, 'k').toString('base64');
+
+    it('개발에서는 비워 둘 수 있다', () => {
+      expect(validateEnv(base).GITHUB_TOKEN_ENCRYPTION_KEY).toBeUndefined();
+      expect(
+        validateEnv({ ...base, GITHUB_TOKEN_ENCRYPTION_KEY: '' })
+          .GITHUB_TOKEN_ENCRYPTION_KEY,
+      ).toBeUndefined();
+    });
+
+    it('Base64로 풀어서 정확히 32바이트면 통과한다', () => {
+      expect(
+        validateEnv({ ...base, GITHUB_TOKEN_ENCRYPTION_KEY: key(32) })
+          .GITHUB_TOKEN_ENCRYPTION_KEY,
+      ).toBe(key(32));
+    });
+
+    // "이상"이 아니라 "정확히"다. 긴 키를 잘라 쓰거나 해시로 줄이지 않는다. 값이 있으면 개발에서도 막는다.
+    it.each([1, 16, 31, 33, 64])('%d바이트면 던진다', (bytes) => {
+      expect(() =>
+        validateEnv({ ...base, GITHUB_TOKEN_ENCRYPTION_KEY: key(bytes) }),
+      ).toThrow('GITHUB_TOKEN_ENCRYPTION_KEY');
+    });
+
+    // 뒤의 !는 Base64 글자가 아니다. Buffer.from은 틀린 글자를 조용히 건너뛰어서 풀면 32바이트가 되므로, 길이 검사만으로는 못 거른다.
+    it.each(['not base64!!', `${'A'.repeat(43)}!`])(
+      'Base64가 아니면 던진다 (%s)',
+      (value) => {
+        expect(() =>
+          validateEnv({ ...base, GITHUB_TOKEN_ENCRYPTION_KEY: value }),
+        ).toThrow('GITHUB_TOKEN_ENCRYPTION_KEY');
+      },
+    );
+
+    // 운영에서 빼먹으면 로그인 때 토큰 저장이 조용히 실패해 글 쓰기가 막힌다. 부팅 때 막는다.
+    it('운영에서는 필수다. 없거나 비어 있으면 던진다', () => {
+      const { GITHUB_TOKEN_ENCRYPTION_KEY: _removed, ...githubWithoutKey } =
+        github;
+      const prod = {
+        ...base,
+        ...githubWithoutKey,
+        ...database,
+        ...storage,
+        NODE_ENV: 'production',
+        COOKIE_DOMAIN: '.gamza.xyz',
+      };
+      expect(() => validateEnv(prod)).toThrow('GITHUB_TOKEN_ENCRYPTION_KEY');
+      expect(() =>
+        validateEnv({ ...prod, GITHUB_TOKEN_ENCRYPTION_KEY: '' }),
+      ).toThrow('GITHUB_TOKEN_ENCRYPTION_KEY');
+      expect(
+        validateEnv({ ...prod, GITHUB_TOKEN_ENCRYPTION_KEY: key(32) })
+          .GITHUB_TOKEN_ENCRYPTION_KEY,
+      ).toBe(key(32));
+    });
+
+    it('오류 메시지에 키 값을 싣지 않는다', () => {
+      const wrong = key(16);
+      let message = '';
+      try {
+        validateEnv({ ...base, GITHUB_TOKEN_ENCRYPTION_KEY: wrong });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message).toContain('GITHUB_TOKEN_ENCRYPTION_KEY');
+      expect(message).not.toContain(wrong);
     });
   });
 

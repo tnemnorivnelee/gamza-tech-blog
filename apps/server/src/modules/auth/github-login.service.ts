@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
+import { GithubTokenStore } from '../github-token/github-token-store.js';
 import { UserRepository } from '../user/user.repository.js';
 import { GithubClient } from './github-client.js';
 import { JwtTokenService } from './jwt-token.service.js';
@@ -16,6 +17,15 @@ const SCOPES = ['read:user', 'user:email', 'repo'];
 const describe = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+// 토큰 저장 실패를 로그에 적을 설명이다. DB 라이브러리(Prisma)의 오류는 메시지에 호출 인자(암호문)를 담을 수 있어서 이름과 코드만 쓴다.
+// 우리 코드가 던진 일반 Error(예: 키가 설정되지 않음)는 값을 싣지 않으므로 메시지를 그대로 쓴다.
+const describeSafely = (error: unknown) => {
+  if (!(error instanceof Error)) return typeof error;
+  if (error.constructor === Error) return error.message;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? `${error.name}(${code})` : error.name;
+};
+
 // 옛 Spring의 oauth2Login이 하던 일 중 우리 코드로 옮긴 부분과 OAuth2LoginSuccessHandler의 로그인 처리를 맡는다.
 // HTTP(세션, 쿠키, 이동)는 컨트롤러가 하고, 여기는 "무엇을 할지"만 있다.
 @Injectable()
@@ -28,6 +38,7 @@ export class GithubLoginService {
     private readonly users: UserRepository,
     private readonly jwt: JwtTokenService,
     private readonly tokens: TokenStore,
+    private readonly githubTokens: GithubTokenStore,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -80,12 +91,31 @@ export class GithubLoginService {
       this.config.get('REFRESH_TOKEN_TTL_SECONDS', { infer: true }),
     );
 
+    // GitHub 토큰은 로그인할 때마다(새 사용자도 기존 사용자도) 저장해서 덮어쓴다. 글 쓰기가 사용자의 저장소에 커밋할 때 쓴다(옛 GithubPostLoginHandler).
+    // 응답은 이 일을 기다리지 않는다. 실패는 아래에서 삼킨다(옛 동작: 로그만 남는다).
+    void this.saveGithubToken(githubId, githubToken);
+
     // 이메일을 비공개로 둔 사용자는 비어 있다. 로그인마다 비었는지 다시 보고(첫 로그인만이 아니다), 비었을 때만 GitHub를 부른다.
     // void: 끝나기를 기다리지 않는다. 옛 @Async 이벤트 처리기처럼 응답(302)은 이 일과 상관없이 나간다. 실패는 아래에서 삼킨다.
     const email = existing ? existing.email : profile.email;
     if (!email?.trim()) void this.fillEmail(githubId, githubToken);
 
     return { accessToken, refreshToken };
+  }
+
+  // 옛 GithubPostLoginHandler의 토큰 저장 부분. 로그인은 이미 성공했으므로 던지지 않고 로그만 남긴다(improvement-candidates.md 16번).
+  // 토큰이 없으면 글 쓰기가 GITHUB_OAUTH_TOKEN_NOT_FOUND로 실패하고, 사용자가 다시 로그인하면 고쳐진다. 토큰은 로그에 싣지 않는다.
+  private async saveGithubToken(
+    githubId: string,
+    githubToken: string,
+  ): Promise<void> {
+    try {
+      await this.githubTokens.save(githubId, githubToken);
+    } catch (error) {
+      this.logger.warn(
+        `로그인 뒤 GitHub 토큰 저장 실패 githubId=${githubId} cause=${describeSafely(error)}`,
+      );
+    }
   }
 
   // 옛 GithubPostLoginHandler의 이메일 부분. 로그인은 이미 성공했으므로 어떤 실패도 던지지 않고 로그만 남긴다(improvement-candidates.md 16번).

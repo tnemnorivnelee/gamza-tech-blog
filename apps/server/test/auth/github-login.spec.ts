@@ -12,6 +12,8 @@ import {
 import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
 import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
+import { GithubTokenStore } from '../../src/modules/github-token/github-token-store.js';
+import { InMemoryGithubTokenStore } from '../../src/modules/github-token/in-memory-github-token-store.js';
 import { InMemoryUserRepository } from '../../src/modules/user/in-memory-user.repository.js';
 import { UserRepository } from '../../src/modules/user/user.repository.js';
 
@@ -27,6 +29,8 @@ const REFRESH_TTL = 2592000; // 30일(초). env 기본값이다.
 class FakeGithubClient extends GithubClient {
   calls: string[] = [];
   fail: 'exchange' | 'profile' | undefined;
+  // 코드를 바꿔 주는 GitHub 액세스 토큰. 로그인을 두 번 하며 다른 값을 줄 때 바꾼다.
+  accessToken = GITHUB_TOKEN;
   profile: GithubProfile = {
     id: 1001,
     login: 'octocat',
@@ -42,7 +46,7 @@ class FakeGithubClient extends GithubClient {
         new Error('GitHub 액세스 토큰 요청 실패: HTTP 401'),
       );
     }
-    return Promise.resolve(GITHUB_TOKEN);
+    return Promise.resolve(this.accessToken);
   }
 
   fetchProfile(accessToken: string): Promise<GithubProfile> {
@@ -117,6 +121,9 @@ async function createApp(env: Record<string, string> = {}) {
     .useClass(InMemoryTokenStore)
     .overrideProvider(UserRepository)
     .useClass(InMemoryUserRepository)
+    // GitHub 토큰 보관소도 메모리 가짜다. 기본(암호화해서 DB에)을 그대로 두면 이 시험이 개발용 DB를 건드린다.
+    .overrideProvider(GithubTokenStore)
+    .useClass(InMemoryGithubTokenStore)
     .compile();
   const app = moduleRef.createNestApplication();
   await app.listen(0);
@@ -165,6 +172,9 @@ async function createApp(env: Record<string, string> = {}) {
     users: moduleRef.get(UserRepository),
     jwt: moduleRef.get(JwtTokenService),
     tokens: moduleRef.get(TokenStore),
+    githubTokens: moduleRef.get<GithubTokenStore, InMemoryGithubTokenStore>(
+      GithubTokenStore,
+    ),
   };
 }
 
@@ -482,6 +492,114 @@ describe('GitHub 로그인', () => {
 
       expect(t.github.calls.some((c) => c.startsWith('email:'))).toBe(false);
     });
+  });
+
+  describe('로그인 뒤 GitHub 토큰 저장', () => {
+    const saved = (githubId = 'g_1001') => t.githubTokens.tokens.get(githubId);
+
+    it('새 사용자도 로그인하면 코드를 바꿔 받은 GitHub 토큰이 저장된다', async () => {
+      const res = await t.login();
+
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      await vi.waitFor(() => expect(saved()).toBe(GITHUB_TOKEN));
+    });
+
+    it('기존 사용자도 로그인할 때마다 저장하고, 이미 있으면 새 토큰으로 덮어쓴다', async () => {
+      await t.users.create({
+        githubId: 'g_1001',
+        role: 'USER',
+        name: '기존 이름',
+        nickname: 'old-nick',
+        email: 'old@example.com',
+      });
+      const save = vi.spyOn(t.githubTokens, 'save');
+      const second = Buffer.alloc(8, 'n').toString('hex');
+
+      await t.login();
+      await vi.waitFor(() => expect(saved()).toBe(GITHUB_TOKEN));
+      t.github.accessToken = second;
+      await t.login();
+
+      await vi.waitFor(() => expect(saved()).toBe(second));
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save).toHaveBeenNthCalledWith(1, 'g_1001', GITHUB_TOKEN);
+      expect(save).toHaveBeenNthCalledWith(2, 'g_1001', second);
+      expect(t.githubTokens.tokens.size).toBe(1);
+    });
+
+    it('이메일 보강과 상관없이 저장한다(이메일이 있어도, 없어도)', async () => {
+      t.github.profile = { ...t.github.profile, email: null };
+
+      await t.login();
+
+      await vi.waitFor(() => expect(saved()).toBe(GITHUB_TOKEN));
+    });
+
+    it('토큰 저장이 끝나지 않아도 로그인 응답은 기다리지 않는다', async () => {
+      vi.spyOn(t.githubTokens, 'save').mockReturnValue(new Promise(() => {}));
+
+      const res = await t.login();
+
+      expect(res.status).toBe(302);
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      expect(authCookies(res)).toHaveLength(2);
+    });
+
+    it('토큰 저장이 실패해도 로그인은 성공하고, 경고에는 사용자와 이유만 싣고 토큰은 싣지 않는다', async () => {
+      vi.spyOn(t.githubTokens, 'save').mockRejectedValueOnce(
+        new Error('GitHub 토큰 암호화 키가 설정되지 않았습니다'),
+      );
+
+      const res = await t.login();
+
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      expect(authCookies(res)).toHaveLength(2);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+      const message = String(warn.mock.calls[0][0]);
+      expect(message).toContain('g_1001');
+      expect(message).toContain('암호화 키가 설정되지 않았습니다');
+      expect(message).not.toContain(GITHUB_TOKEN);
+    });
+
+    // DB 라이브러리(Prisma)의 오류는 메시지에 호출 인자를 담을 수 있다. 저장하려던 암호문이 로그에 남지 않게 이름과 코드만 싣는다.
+    it('DB 라이브러리 오류는 메시지를 싣지 않고 이름과 코드만 싣는다', async () => {
+      const leaked = Buffer.alloc(24, 'x').toString('base64');
+      class FakeDbError extends Error {
+        readonly code = 'P2002';
+        constructor(message: string) {
+          super(message);
+          this.name = 'PrismaClientKnownRequestError';
+        }
+      }
+      vi.spyOn(t.githubTokens, 'save').mockRejectedValueOnce(
+        new FakeDbError(
+          `Invalid invocation: { encryptedAccessToken: '${leaked}' }`,
+        ),
+      );
+
+      const res = await t.login();
+
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+      const message = String(warn.mock.calls[0][0]);
+      expect(message).toContain('g_1001');
+      expect(message).toContain('PrismaClientKnownRequestError(P2002)');
+      expect(message).not.toContain(leaked);
+      expect(message).not.toContain('encryptedAccessToken');
+    });
+
+    it.each(['exchange', 'profile'] as const)(
+      '로그인이 실패하면(%s) 토큰을 저장하지 않는다',
+      async (step) => {
+        t.github.fail = step;
+        const save = vi.spyOn(t.githubTokens, 'save');
+
+        await t.login();
+
+        expect(save).not.toHaveBeenCalled();
+        expect(t.githubTokens.tokens.size).toBe(0);
+      },
+    );
   });
 
   describe('GET /login/oauth2/code/github (콜백) 실패', () => {
