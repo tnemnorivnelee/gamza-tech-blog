@@ -39,7 +39,7 @@ function parseOperations() {
             (m) => m[1],
           ),
         ),
-      ].sort(),
+      ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       // `CommentRequestToJSON(...)`에서 모델 이름만 남긴다. 본문이 없으면 빈 문자열.
       bodyModel: body.replace(/ToJSON\(.*$/, '').trim(),
       multipart: /multipart\/form-data|formParams/.test(chunk),

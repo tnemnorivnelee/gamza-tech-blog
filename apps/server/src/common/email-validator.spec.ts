@@ -78,6 +78,8 @@ describe('isValidEmail (옛 Hibernate @Email)', () => {
       /^[a-z\u0080-\uFFFF0-9!#$%&'*+/=?^_`{|}~]$/iu.test(ch);
     const reference = (domain: string) =>
       domain.split('.').every((label) => {
+        // 코드 포인트 단위로 나누는 것이 의도다(패턴의 u 플래그와 같은 단위로 센다).
+        // oxlint-disable-next-line typescript/no-misused-spread
         const chars = [...label];
         return (
           chars.length > 0 &&
