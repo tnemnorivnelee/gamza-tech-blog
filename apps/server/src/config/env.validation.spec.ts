@@ -14,6 +14,8 @@ const DB_PASSWORD = Buffer.alloc(8, 'd').toString('hex');
 const database = {
   DATABASE_URL: `mysql://gamza:${DB_PASSWORD}@127.0.0.1:3306/gamza`,
 };
+// 운영에서는 이미지 저장소(S3) 버킷도 필수다. 자격 증명은 SDK가 직접 읽어서 여기 없다.
+const storage = { S3_BUCKET: 'gamza-dev-images' };
 
 describe('validateEnv', () => {
   it('값이 없으면 기본값을 쓴다', () => {
@@ -102,7 +104,13 @@ describe('validateEnv', () => {
     );
 
     it('운영에서는 필수다. 없거나 비어 있으면 던진다', () => {
-      const prod = { ...base, ...github, ...database, NODE_ENV: 'production' };
+      const prod = {
+        ...base,
+        ...github,
+        ...database,
+        ...storage,
+        NODE_ENV: 'production',
+      };
       expect(() => validateEnv(prod)).toThrow('COOKIE_DOMAIN');
       expect(() => validateEnv({ ...prod, COOKIE_DOMAIN: '' })).toThrow(
         'COOKIE_DOMAIN',
@@ -182,6 +190,7 @@ describe('validateEnv', () => {
       const prod = {
         ...base,
         ...github,
+        ...storage,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       };
@@ -248,7 +257,13 @@ describe('validateEnv', () => {
       'GITHUB_CLIENT_SECRET',
       'GITHUB_REDIRECT_URI',
     ])('운영에서는 필수다. %s가 없거나 비어 있으면 던진다', (name) => {
-      const prod = { ...base, ...github, ...database, NODE_ENV: 'production' };
+      const prod = {
+        ...base,
+        ...github,
+        ...database,
+        ...storage,
+        NODE_ENV: 'production',
+      };
       const { [name]: _removed, ...without } = prod as Record<string, string>;
       expect(() =>
         validateEnv({ ...without, COOKIE_DOMAIN: '.gamza.xyz' }),
@@ -263,6 +278,7 @@ describe('validateEnv', () => {
         ...base,
         ...github,
         ...database,
+        ...storage,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       });
@@ -337,6 +353,108 @@ describe('validateEnv', () => {
         '환경변수가 올바르지 않습니다',
       );
     });
+  });
+
+  describe('이미지 저장소(S3)', () => {
+    it('개발에서는 비워 둘 수 있고 리전 기본값은 옛 버킷의 서울이다', () => {
+      const env = validateEnv(base);
+      expect(env.S3_BUCKET).toBeUndefined();
+      expect(env.S3_ENDPOINT).toBeUndefined();
+      expect(env.S3_REGION).toBe('ap-northeast-2');
+    });
+
+    // .env.example이 `S3_BUCKET=`처럼 빈 값으로 이름만 적어 두므로, 빈 문자열은 없는 값이어야 한다.
+    it('빈 문자열은 없는 값으로 본다', () => {
+      const env = validateEnv({ ...base, S3_BUCKET: '', S3_ENDPOINT: '' });
+      expect(env.S3_BUCKET).toBeUndefined();
+      expect(env.S3_ENDPOINT).toBeUndefined();
+    });
+
+    // 운영에서 빼먹으면 이미지를 올리는 요청에서야 500이 난다. 부팅 때 막는다.
+    it('운영에서는 S3_BUCKET이 필수다. 없거나 비어 있으면 던진다', () => {
+      const prod = {
+        ...base,
+        ...github,
+        ...database,
+        NODE_ENV: 'production',
+        COOKIE_DOMAIN: '.gamza.xyz',
+      };
+      expect(() => validateEnv(prod)).toThrow('S3_BUCKET');
+      expect(() => validateEnv({ ...prod, S3_BUCKET: '' })).toThrow(
+        'S3_BUCKET',
+      );
+      expect(validateEnv({ ...prod, ...storage }).S3_BUCKET).toBe(
+        storage.S3_BUCKET,
+      );
+    });
+
+    // S3 버킷 이름 규칙: 3~63자, 소문자·숫자·점·하이픈, 앞뒤는 소문자·숫자. 이 값으로 이미지 주소를 만든다.
+    it.each([
+      'example-bucket',
+      'gamza-dev-images',
+      'a.b.c',
+      'abc',
+      'a'.repeat(63),
+    ])('버킷 이름 모양이 맞으면 통과한다 %s', (bucket) => {
+      expect(validateEnv({ ...base, S3_BUCKET: bucket }).S3_BUCKET).toBe(
+        bucket,
+      );
+    });
+
+    it.each([
+      'ab',
+      'a'.repeat(64),
+      'Upper-Case',
+      'under_score',
+      '-leading',
+      'trailing-',
+      'has/slash',
+      'has space',
+    ])('버킷 이름 모양이 틀리면 던진다 %s', (bucket) => {
+      expect(() => validateEnv({ ...base, S3_BUCKET: bucket })).toThrow(
+        'S3_BUCKET',
+      );
+    });
+
+    it.each(['ap-northeast-2', 'us-east-1', 'us-gov-west-1'])(
+      '리전 모양이 맞으면 통과한다 %s',
+      (region) => {
+        expect(validateEnv({ ...base, S3_REGION: region }).S3_REGION).toBe(
+          region,
+        );
+      },
+    );
+
+    it.each([
+      'seoul',
+      'AP-NORTHEAST-2',
+      'ap-northeast',
+      'ap-northeast-2/x',
+      '',
+    ])('리전 모양이 틀리면 던진다 %s', (region) => {
+      expect(() => validateEnv({ ...base, S3_REGION: region })).toThrow(
+        'S3_REGION',
+      );
+    });
+
+    it.each([
+      'http://127.0.0.1:9090',
+      'https://s3.example.com',
+      'http://s3:9090',
+    ])('엔드포인트는 http(s) 주소면 통과한다 %s', (endpoint) => {
+      expect(validateEnv({ ...base, S3_ENDPOINT: endpoint }).S3_ENDPOINT).toBe(
+        endpoint,
+      );
+    });
+
+    it.each(['not a url', '127.0.0.1:9090', 'ftp://127.0.0.1:9090'])(
+      '엔드포인트가 http(s) 주소가 아니면 던진다 %s',
+      (endpoint) => {
+        expect(() => validateEnv({ ...base, S3_ENDPOINT: endpoint })).toThrow(
+          'S3_ENDPOINT',
+        );
+      },
+    );
   });
 
   it('오류 메시지에 비밀값을 싣지 않는다', () => {

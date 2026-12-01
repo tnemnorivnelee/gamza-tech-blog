@@ -121,6 +121,27 @@ export class EnvironmentVariables {
   @Matches(/^mysql:\/\/\S+$/)
   DATABASE_URL?: string;
 
+  // 이미지 저장소(S3). 버킷이 있으면 S3 어댑터를 쓰고, 없으면 "설정되지 않음"이라 이미지 올리기·바꾸기가 500이다(개발에서 비워 둘 수 있다).
+  // 운영에서는 필수다. 버킷 이름 규칙(3~63자, 소문자·숫자·점·하이픈, 앞뒤는 소문자·숫자)을 그대로 검사한다: 이 값으로 이미지 주소를 만든다.
+  // 자격 증명(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)은 SDK가 직접 읽는다. 서버의 역할로 받을 수도 있어서 여기서 필수로 두지 않는다.
+  @RequiredInProduction()
+  @Matches(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)
+  S3_BUCKET?: string;
+
+  // 리전은 주소의 일부이고(https://버킷.s3.리전.amazonaws.com/) DB에 저장되는 이미지 주소와 맞아야 한다. 옛 버킷은 서울이다.
+  @Matches(/^[a-z]{2}(-[a-z]+)+-\d+$/)
+  S3_REGION: string = 'ap-northeast-2';
+
+  // 진짜 AWS가 아닌 S3 호환 서버(로컬 S3Mock 등)의 주소. 비워 두면 진짜 AWS다. 있으면 주소에 버킷 이름이 경로로 들어간다.
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsUrl({
+    require_protocol: true,
+    require_tld: false,
+    protocols: ['http', 'https'],
+  })
+  S3_ENDPOINT?: string;
+
   // GitHub OAuth 앱 정보(로그인에 쓴다). 운영에서는 필수이고, 그 밖에서는 비워 두면 서버는 뜨지만 로그인 요청에서 막힌다
   // (OAuth 앱을 만들기 전에도 개발 서버를 띄울 수 있게 한다). GITHUB_CLIENT_SECRET은 비밀이다. 검증 메시지에 값을 싣지 않는다.
   @RequiredInProduction()
