@@ -159,6 +159,9 @@ export class PostWriteRepository {
           updatedAt: now,
         })),
       });
+      // 요청을 검사하지 않아 제목이 빠질 수 있다. 옛 JPA는 빠진 제목을 null로 써서 NOT NULL에 걸려 500이었는데,
+      // Prisma의 update는 undefined인 칸을 "바꾸지 않음"으로 건너뛰어 성공해 버린다. 그래서 여기서 던져 전체를 되돌린다(500).
+      if (revision.title == null) throw new Error('글 제목이 없습니다');
       const updated = await tx.post.update({
         where: { postId },
         data: {

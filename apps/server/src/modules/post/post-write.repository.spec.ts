@@ -494,6 +494,56 @@ describe.skipIf(!reachable)('PostWriteRepository (진짜 MySQL)', () => {
       expect(await tagsOf(saved.postId)).toEqual([]);
     });
 
+    // Prisma의 update는 undefined인 칸을 건너뛴다. 제목이 빠진 요청이 옛 서버처럼 실패하는지 본다.
+    it('제목이 없으면(undefined) 던지고 태그 연결·이미지 행·본문을 모두 되돌린다', async () => {
+      const user = await createUser();
+      const base = tagBase();
+      const saved = await repo.createPost(
+        user.githubId,
+        post({ tags: [`${base}-a`] }),
+      );
+      await repo.saveSyncedImages(saved.postId, null, ['https://x.test/a.png']);
+
+      await expect(
+        repo.revisePost(
+          saved.postId,
+          revision({
+            title: undefined as unknown as string,
+            content: '바뀐 본문',
+            tags: [`${base}-b`],
+            imageUrls: ['https://x.test/b.png'],
+          }),
+        ),
+      ).rejects.toThrow('글 제목이 없습니다');
+
+      expect(await tagsOf(saved.postId)).toEqual([`${base}-a`]);
+      expect(await repo.findImageUrls(saved.postId)).toEqual([
+        'https://x.test/a.png',
+      ]);
+      const row = await prisma.post.findUniqueOrThrow({
+        where: { postId: saved.postId },
+      });
+      expect(row).toMatchObject({ title: '제목', content: '본문' });
+      expect(row.updatedAt.getTime()).toBe(saved.updatedAt.getTime());
+    });
+
+    it('제목이 null이어도 같은 검사에 걸려 되돌린다', async () => {
+      const user = await createUser();
+      const saved = await repo.createPost(user.githubId, post());
+
+      await expect(
+        repo.revisePost(
+          saved.postId,
+          revision({ title: null as unknown as string }),
+        ),
+      ).rejects.toThrow('글 제목이 없습니다');
+
+      const row = await prisma.post.findUniqueOrThrow({
+        where: { postId: saved.postId },
+      });
+      expect(row.title).toBe('제목');
+    });
+
     it('도중에 실패하면(100자 넘는 태그) 태그 연결·이미지 행·제목을 모두 되돌린다', async () => {
       const user = await createUser();
       const base = tagBase();
