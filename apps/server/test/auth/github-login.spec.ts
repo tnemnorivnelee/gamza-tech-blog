@@ -72,6 +72,28 @@ class FakeGithubClient extends GithubClient {
     }
     return Promise.resolve(this.primaryEmail);
   }
+
+  // 아래 넷은 글 쓰기(M6-5c)가 쓰는 요청이다. 로그인은 부르지 않는다. 부르면 시험이 알아채게 던진다.
+  isTokenValid(): Promise<boolean> {
+    return this.unused('isTokenValid');
+  }
+
+  createRepositoryIfNotExists(): Promise<void> {
+    return this.unused('createRepositoryIfNotExists');
+  }
+
+  createOrUpdateFile(): Promise<string> {
+    return this.unused('createOrUpdateFile');
+  }
+
+  deleteFile(): Promise<string> {
+    return this.unused('deleteFile');
+  }
+
+  private unused(name: string): Promise<never> {
+    this.calls.push(`unexpected:${name}`);
+    return Promise.reject(new Error(`로그인에서 ${name}를 부르면 안 된다`));
+  }
 }
 
 // "name=value; Max-Age=3600; Secure"를 이름, 값, 속성(소문자 키)으로 나눈다.
