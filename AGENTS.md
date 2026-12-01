@@ -56,7 +56,9 @@ apps/server/src/
   modules/<domain>/  one Nest module per old domain; controller -> service -> repository; dto/
   infra/             prisma/ and redis/ (connection only; queries, key names and commands live with the caller, e.g. modules/user, modules/auth);
                      storage/ (ImageStorage interface, key rules, in-memory fake for tests, an unconfigured default, the S3 adapter on AWS SDK v3);
-                     (planned) gemini, github
+                     github/ (GithubClient interface and its fetch-based client, provided by GithubModule so that both
+                     the auth and post modules can import it without a module cycle);
+                     (planned) gemini
 apps/server/test/    tests that start an HTTP app (contract/, error/); support/ is the shared setup of the real-MySQL specs
                      and the fake Redis for service specs (fake-redis.ts)
 apps/server/contract/front-contract.json

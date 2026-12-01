@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { GithubTokenStore } from '../github-token/github-token-store.js';
 import { UserRepository } from '../user/user.repository.js';
-import { GithubClient } from './github-client.js';
+import { GithubClient } from '../../infra/github/github-client.js';
 import { JwtTokenService } from './jwt-token.service.js';
 import { TokenStore } from './token-store.js';
 

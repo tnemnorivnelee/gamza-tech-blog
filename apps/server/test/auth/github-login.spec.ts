@@ -8,7 +8,7 @@ import { AuthModule } from '../../src/modules/auth/auth.module.js';
 import {
   GithubClient,
   type GithubProfile,
-} from '../../src/modules/auth/github-client.js';
+} from '../../src/infra/github/github-client.js';
 import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
 import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
