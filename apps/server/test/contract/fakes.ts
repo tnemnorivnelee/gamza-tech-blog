@@ -17,6 +17,7 @@ import { LikeService } from '../../src/modules/like/like.service.js';
 import { PostImageController } from '../../src/modules/post-image/post-image.controller.js';
 import { PostImageService } from '../../src/modules/post-image/post-image.service.js';
 import { PostController } from '../../src/modules/post/post.controller.js';
+import { PostWriteService } from '../../src/modules/post/post-write.service.js';
 import { PostService } from '../../src/modules/post/post.service.js';
 import { ProfileImageController } from '../../src/modules/profile-image/profile-image.controller.js';
 import { ProfileImageService } from '../../src/modules/profile-image/profile-image.service.js';
@@ -62,6 +63,7 @@ export async function createFakeApp() {
     providers: [
       { provide: AuthService, useValue: {} },
       { provide: PostService, useValue: {} },
+      { provide: PostWriteService, useValue: {} },
       { provide: TagService, useValue: {} },
       { provide: IntroService, useValue: {} },
       { provide: UserService, useValue: {} },
