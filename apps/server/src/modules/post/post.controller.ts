@@ -1,5 +1,6 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import {
+  ApiBody,
   ApiOperation,
   ApiParam,
   ApiQuery,
@@ -22,6 +23,9 @@ import { HomeFeedResponse } from './dto/home-feed-response.dto.js';
 import { PostDetailResponse } from './dto/post-detail-response.dto.js';
 import { PostListResponse } from './dto/post-list-response.dto.js';
 import { PostPopularResponse } from './dto/post-popular-response.dto.js';
+import { PostRequest } from './dto/post-request.dto.js';
+import { PostResponse } from './dto/post-response.dto.js';
+import { PostWriteService } from './post-write.service.js';
 import { readKeyword, readTags } from './post-query.js';
 import { PostService } from './post.service.js';
 
@@ -34,7 +38,21 @@ const DEFAULT_PAGE_SIZE = 10;
 // 라우트는 위에서부터 맞춰 보므로, 이름이 정해진 경로(me, search, tags/.., popular, feed)는 마지막의 /:postId보다 앞에 둔다.
 @Controller('api/v1/posts')
 export class PostController {
-  constructor(private readonly posts: PostService) {}
+  constructor(
+    private readonly posts: PostService,
+    private readonly writes: PostWriteService,
+  ) {}
+
+  // 로그인이 필요하다(기본 규칙). 요청 본문은 검사하지 않는다(옛 컨트롤러에 @Valid가 없었다). 성공은 HTTP 200이고 본문 status만 201이다.
+  // GitHub 커밋과 이미지 옮기기는 응답 뒤에 따로 돈다(post-write.service.ts).
+  @ApiOperation({ summary: '게시물 작성' })
+  @Post()
+  @ApiBody({ type: PostRequest })
+  @OkOf(PostResponse)
+  async publishPost(@CurrentUser() user: User, @Body() body: PostRequest) {
+    const created = await this.writes.publishPost(user.githubId, body);
+    return ResponseDto.of('게시물 작성 성공', created, 201);
+  }
 
   // @Public: 가드가 토큰을 검사하지 않는다. 데코레이터가 없는 라우트는 로그인이 필요하다(기본 규칙).
   @ApiOperation({ summary: '최신순 게시물 목록 조회' })

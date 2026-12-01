@@ -13,6 +13,7 @@ import type { HomeFeedResponse } from '../../src/modules/post/dto/home-feed-resp
 import type { PostDetailResponse } from '../../src/modules/post/dto/post-detail-response.dto.js';
 import type { PostListResponse } from '../../src/modules/post/dto/post-list-response.dto.js';
 import type { PostPopularResponse } from '../../src/modules/post/dto/post-popular-response.dto.js';
+import { PostWriteService } from '../../src/modules/post/post-write.service.js';
 import { PostController } from '../../src/modules/post/post.controller.js';
 import { PostService } from '../../src/modules/post/post.service.js';
 import { TagController } from '../../src/modules/tag/tag.controller.js';
@@ -77,6 +78,8 @@ async function createApp() {
     controllers: [PostController, TagController],
     providers: [
       { provide: PostService, useValue: service },
+      // 글 쓰기는 publish-post.spec.ts가 본다. 이 시험은 조회만 부른다.
+      { provide: PostWriteService, useValue: {} },
       { provide: TagService, useValue: tags },
     ],
   })

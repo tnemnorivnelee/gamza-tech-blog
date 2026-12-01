@@ -10,6 +10,14 @@ import { ArgumentTypeMismatchException } from './error/input.exception.js';
 const JAVA_TRIM = /^[\x00-\x20]+|[\x00-\x20]+$/g;
 export const javaTrim = (text: string) => text.replace(JAVA_TRIM, '');
 
+// Java의 String.isBlank(): 비었거나 Character.isWhitespace인 글자만 있다. trim과 기준이 다르다.
+// 공백 구분자(Zs)·줄·문단 구분자와 \t \n \u000B \f \r \u001C~\u001F는 공백이고, 줄바꿈하지 않는 공백 셋(U+00A0, U+2007, U+202F)은 아니다.
+// 제어 문자(U+001C~U+001F)도 Java가 공백으로 보는 글자라서 일부러 넣었다.
+const JAVA_WHITESPACE =
+  // oxlint-disable-next-line no-control-regex
+  /^(?:[\t-\r\x1c-\x1f\u2028\u2029]|(?![\u00a0\u2007\u202f])\p{Zs})*$/u;
+export const isJavaBlank = (text: string) => JAVA_WHITESPACE.test(text);
+
 // Spring의 request.getParameter는 같은 이름이 여러 번 와도 첫 값만 준다. Express는 배열로 준다.
 // 문자열이 아닌 값(?a[b]=c 같은 중첩)은 Spring에서 다른 이름의 파라미터라서 "없음"으로 본다.
 export function firstQueryValue(value: unknown): string | undefined {

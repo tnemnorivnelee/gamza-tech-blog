@@ -1,11 +1,34 @@
 import { ArgumentTypeMismatchException } from './error/input.exception.js';
 import {
   firstQueryValue,
+  isJavaBlank,
   javaTrim,
   parseJavaInt,
   parsePathLong,
   parseSpringLong,
 } from './spring-compat.js';
+
+describe('isJavaBlank (Java String.isBlank)', () => {
+  it.each([
+    '',
+    ' ',
+    '\t\n\r\f\u000b',
+    '\u001c\u001f',
+    '\u3000',
+    '\u2028\u2029',
+    '\u2003 \u205f',
+  ])('공백만 있으면 true다 %j', (text) => {
+    expect(isJavaBlank(text)).toBe(true);
+  });
+
+  // 줄바꿈하지 않는 공백 셋과 NEL(U+0085), NUL은 Java의 Character.isWhitespace가 아니다.
+  it.each(['a', ' a ', '\u00a0', '\u2007', '\u202f', '\u0085', '\u0000'])(
+    '공백이 아닌 글자가 있으면 false다 %j',
+    (text) => {
+      expect(isJavaBlank(text)).toBe(false);
+    },
+  );
+});
 
 describe('javaTrim', () => {
   it('U+0020 이하(공백, 탭, 줄바꿈, 제어 문자)를 앞뒤에서 지운다', () => {
@@ -17,7 +40,7 @@ describe('javaTrim', () => {
   });
 
   // JS의 trim()과 다른 곳이다. 전각 공백, NBSP, BOM은 자바 trim이 남긴다.
-  it.each(['　', ' ', '﻿'])(
+  it.each(['\u3000', '\u00a0', '﻿'])(
     '%j(JS trim은 지우지만 Java trim은 남기는 문자)는 지우지 않는다',
     (ch) => {
       expect(javaTrim(`${ch}가${ch}`)).toBe(`${ch}가${ch}`);

@@ -54,6 +54,7 @@ const TRIAL = {
     'getPublicProfileByNickname',
     'getPendingUsers',
     'getIntroList',
+    'publishPost',
   ],
   models: ['Pageable'],
 };
