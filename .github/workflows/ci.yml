@@ -36,6 +36,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # 이미지 저장소 시험용 가짜 S3. S3ImageStorage 시험이 진짜 SDK 요청으로 올리고 읽고 지운다. 이미지 번호는 로컬 Compose와 같게 둔다.
+      s3mock:
+        image: adobe/s3mock:5.2.3
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: gamza-dev-images
+        ports:
+          - 9090:9090
+        options: >-
+          --health-cmd "wget --spider -q http://127.0.0.1:9090/favicon.ico"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
