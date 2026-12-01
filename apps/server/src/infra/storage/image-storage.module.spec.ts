@@ -1,21 +1,47 @@
+import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ImageStorage } from './image-storage.js';
 import { ImageStorageModule } from './image-storage.module.js';
+import { S3ImageStorage } from './s3-image-storage.js';
 import { UnconfiguredImageStorage } from './unconfigured-image-storage.js';
 
-// 진짜 S3 어댑터(M6-4b)가 들어오기 전까지 앱의 이미지 저장소는 "설정되지 않음"이다. 조용히 성공하지 않고 오류를 던진다.
+// 환경변수 값으로 ConfigService를 채운 시험 모듈을 만든다. 앱에서는 전역 ConfigModule이 하는 일이다.
+const compile = (values: Record<string, unknown>) =>
+  Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({
+        isGlobal: true,
+        ignoreEnvFile: true,
+        load: [() => values],
+      }),
+      ImageStorageModule,
+    ],
+  }).compile();
+
+// S3_BUCKET이 있으면 S3 어댑터를, 없으면 설정되지 않은 저장소를 준다. 설정되지 않은 저장소는 조용히 성공하지 않고 오류를 던진다.
+// (실제 SDK 요청이 이어지는지는 s3-image-storage.spec.ts가 가짜 S3로 본다.)
 describe('ImageStorageModule 기본 연결', () => {
-  it('ImageStorage를 달라고 하면 설정되지 않은 저장소를 준다', async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [ImageStorageModule],
-    }).compile();
+  it('S3_BUCKET이 없으면 설정되지 않은 저장소를 준다', async () => {
+    const moduleRef = await compile({ S3_REGION: 'ap-northeast-2' });
 
     expect(moduleRef.get(ImageStorage)).toBeInstanceOf(
       UnconfiguredImageStorage,
     );
+    await moduleRef.close();
   });
 
-  it('올리기와 지우기 모두 일반 Error로 실패한다(전역 필터가 500 C004로 바꾼다)', async () => {
+  it('S3_BUCKET이 있으면 S3 어댑터를 준다', async () => {
+    const moduleRef = await compile({
+      S3_BUCKET: 'gamza-dev-images',
+      S3_REGION: 'ap-northeast-2',
+    });
+
+    expect(moduleRef.get(ImageStorage)).toBeInstanceOf(S3ImageStorage);
+    // 닫을 때 SDK 클라이언트도 닫힌다(onModuleDestroy).
+    await moduleRef.close();
+  });
+
+  it('설정되지 않은 저장소는 올리기와 지우기 모두 일반 Error로 실패한다(전역 필터가 500 C004로 바꾼다)', async () => {
     const storage: ImageStorage = new UnconfiguredImageStorage();
     const file = { originalName: 'a.png', size: 1, buffer: Buffer.from('a') };
 

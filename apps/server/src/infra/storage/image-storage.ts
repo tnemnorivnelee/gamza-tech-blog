@@ -6,7 +6,7 @@ export interface ImageFile {
   readonly buffer: Buffer;
 }
 
-// 이미지 저장소의 계약이다(옛 S3ImageStorage 인터페이스). 운영은 S3(M6-4b), 시험은 메모리 가짜다.
+// 이미지 저장소의 계약이다(옛 S3ImageStorage 인터페이스). 운영은 S3(S3ImageStorage), 시험은 메모리 가짜다.
 // interface는 실행할 때 사라져서 Nest가 "무엇을 넣어 줄지" 알 수 없다. 남아 있는 추상 클래스를 이름표로 쓴다(TokenStore와 같다).
 // 필요해지는 대로 메서드를 더한다: 글 쓰기(M6-5)가 임시 이미지를 글 폴더로 옮기는 move를 더한다.
 export abstract class ImageStorage {

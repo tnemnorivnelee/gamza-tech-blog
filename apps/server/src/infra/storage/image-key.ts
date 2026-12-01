@@ -3,7 +3,7 @@ import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 
 // 옛 S3ImageValidator와 S3ImageStorageImpl이 파일 이름·주소를 다루던 규칙을 순수 함수로 옮겼다.
-// 가짜 저장소(시험용)와 진짜 S3 어댑터(M6-4b)가 같은 함수를 쓰므로, 둘이 만드는 키와 주소 해석이 같다.
+// 가짜 저장소(시험용)와 진짜 S3 어댑터(s3-image-storage.ts)가 같은 함수를 쓰므로, 둘이 만드는 키와 주소 해석이 같다.
 
 // 옛 generateSafeKey: 영문·숫자와 . _ - 이외의 글자를 _로 바꾸고, 연속된 _를 하나로 줄이고, 앞뒤 _를 떼고, 비면 "file"이다.
 // 맨 앞에 UUID를 붙인다. u 플래그는 BMP 밖 글자(이모지)를 한 글자로 세는 Java와 같게 하려는 것이다.
