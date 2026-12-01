@@ -74,7 +74,7 @@ Use yarn (v1) only. The Node version is pinned in `.nvmrc`; run `fnm use`.
 ```
 yarn install --frozen-lockfile
 yarn dev          # start the server in watch mode
-yarn lint         # oxlint
+yarn lint         # oxlint, type-aware (oxlint-tsgolint)
 yarn typecheck    # tsc --noEmit (also covers test/)
 yarn test         # vitest run
 yarn build        # nest build
@@ -82,9 +82,12 @@ yarn build        # nest build
 
 Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass. CI runs the same four.
 
+`yarn install` installs a pre-commit hook (husky + lint-staged). On `git commit` it formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. `yarn workspace @gamza/server format` formats everything. CI does not check formatting. The hook runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default.
+
 ## Coding rules
 
 - TypeScript strict. Never use `any` (oxlint enforces it); use `unknown` with type guards.
+- A floating promise is a lint error: `await` it, or write `void` where ignoring it is intended. Silence another oxlint rule only with `oxlint-disable-next-line <rule>` and a one-line reason above it; prefer fixing the code.
 - ESM: relative imports end with `.js` (for example `./app.module.js`).
 - File names are kebab-case with a type suffix: `comment-request.dto.ts`, `global-exception.filter.ts`. A DTO class name equals the old OpenAPI schema name (`CommentRequest`, `ResponseDto`, ...). Do not rename it, because the frontend's generated client uses that name.
 - Layers: controller -> service -> repository. Import the ORM only in `*.repository.ts`. Add an interface only where an implementation may be swapped (`TokenStore`, `ImageStorage`, `ChatClient`, `GithubClient`, `UserRepository`).
