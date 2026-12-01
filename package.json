@@ -8,11 +8,22 @@
     "node": ">=24.15.0 <25"
   },
   "scripts": {
+    "prepare": "husky",
     "dev": "yarn workspace @gamza/server start:dev",
     "dev:local": "docker compose -f apps/server/docker-compose.dev.yml up --wait && yarn dev",
     "build": "yarn workspace @gamza/server build",
     "lint": "yarn workspace @gamza/server lint",
     "typecheck": "yarn workspace @gamza/server typecheck",
     "test": "yarn workspace @gamza/server test"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3"
+  },
+  "lint-staged": {
+    "apps/server/**/*.{ts,mjs}": [
+      "yarn workspace @gamza/server prettier --write",
+      "yarn workspace @gamza/server oxlint"
+    ]
   }
 }
