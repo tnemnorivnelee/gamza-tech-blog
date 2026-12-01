@@ -63,3 +63,26 @@ export function extractKey(bucketUrl: string, fileUrl: string): string {
     throw new BusinessException(ErrorCode.PROFILE_IMAGE_DELETE_FAILED);
   return key;
 }
+
+// 옛 S3ImageStorageImpl.move의 앞부분이다. 대상 폴더가 비면 500 U011이고(키를 꺼내기 전에 본다), 원본 주소가 이 저장소 것이 아니면
+// extractKey의 500 U012다. 파일 이름(키의 마지막 조각)은 그대로 두고 폴더만 바꾼다: tmp_images/<UUID>_a.png → post-images/12/<UUID>_a.png.
+export function moveKeys(
+  bucketUrl: string,
+  sourceUrl: string,
+  destPrefix: string,
+): { sourceKey: string; destKey: string } {
+  if (destPrefix.trim() === '')
+    throw new BusinessException(
+      ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED,
+      '이동 대상 경로(destPrefix)는 필수입니다.',
+    );
+  const sourceKey = extractKey(bucketUrl, sourceUrl);
+  const fileName = sourceKey.slice(sourceKey.lastIndexOf('/') + 1);
+  return { sourceKey, destKey: `${destPrefix}/${fileName}` };
+}
+
+// 옛 PostImageServiceUtil.getBucketDomain이다. 글 본문의 이미지 주소에 이 글자가 들어 있으면(시작이 아니라 "포함") 이 저장소의 이미지로 본다.
+// 버킷 주소에서 http(s)://와 끝의 /를 뗀 것이다. 진짜 AWS는 옛 값 "<버킷>.s3.<리전>.amazonaws.com"과 같고, 시험용 엔드포인트는 "<호스트>/<버킷>"이다.
+export function bucketDomainOf(bucketUrl: string): string {
+  return bucketUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+}

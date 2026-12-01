@@ -13,6 +13,15 @@ export class UnconfiguredImageStorage extends ImageStorage {
   deleteByUrl(): Promise<void> {
     return Promise.reject(notConfigured());
   }
+
+  move(): Promise<string> {
+    return Promise.reject(notConfigured());
+  }
+
+  // 버킷이 없으니 어떤 주소도 이 저장소의 이미지가 아니다. 글 쓰기는 본문의 이미지를 옮기지도 지우지도 않는다.
+  ownsUrl(): boolean {
+    return false;
+  }
 }
 
 const notConfigured = () =>
