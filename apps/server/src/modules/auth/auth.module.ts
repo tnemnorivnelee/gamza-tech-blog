@@ -10,6 +10,7 @@ import { JwtModule } from '@nestjs/jwt';
 import session from 'express-session';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { RedisModule } from '../../infra/redis/redis.module.js';
+import { GithubTokenModule } from '../github-token/github-token.module.js';
 import { UserModule } from '../user/user.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
@@ -30,6 +31,8 @@ import { TokenStore } from './token-store.js';
     UserModule,
     // RedisTokenStore가 쓰는 Redis 연결(Redis 클래스)을 내주는 모듈.
     RedisModule,
+    // 로그인이 GitHub 토큰을 저장하는 곳(GithubTokenStore).
+    GithubTokenModule,
     // JwtModule(토큰 서명·검증 도구)을 설정한다. registerAsync는 ConfigService가 준비된 뒤
     // useFactory를 실행해 설정값을 얻는다. inject에 적은 부품이 useFactory의 인자로 들어온다.
     JwtModule.registerAsync({
