@@ -71,6 +71,19 @@ model CommitHistory {
   @@map("commit_history")
 }
 
+// GitHub 액세스 토큰(AES-256-GCM으로 암호화한 값, 사용자당 하나). 글 쓰기(M6-5)가 사용자의 저장소에 커밋할 때 쓴다.
+// 옛 평문 표 github_tokens(복원하지 않았다, m4-prisma-plan.md D5)와 이름을 일부러 다르게 했다: 복원한 평문 행을 암호문으로 읽는 일이 없게 한다.
+model GithubOauthToken {
+  githubOauthTokenId   BigInt   @id @default(autoincrement()) @map("github_oauth_token_id")
+  createdAt            DateTime @map("created_at") @db.DateTime(6)
+  updatedAt            DateTime @map("updated_at") @db.DateTime(6)
+  encryptedAccessToken String   @map("encrypted_access_token") @db.VarChar(4096)
+  userId               BigInt   @unique(map: "uk_github_oauth_tokens_user") @map("user_id")
+  user                 User     @relation(fields: [userId], references: [userId], onDelete: NoAction, onUpdate: NoAction, map: "FK_github_oauth_tokens_user")
+
+  @@map("github_oauth_tokens")
+}
+
 model Introduction {
   introId   BigInt   @id @default(autoincrement()) @map("intro_id")
   createdAt DateTime @map("created_at") @db.DateTime(6)
@@ -200,24 +213,25 @@ model Tag {
 
 // GitHub 토큰 테이블(github_tokens)은 복원하지 않았으므로 모델이 없다(m4-prisma-plan.md D5).
 model User {
-  userId        BigInt         @id @default(autoincrement()) @map("user_id")
-  createdAt     DateTime       @map("created_at") @db.DateTime(6)
-  updatedAt     DateTime       @map("updated_at") @db.DateTime(6)
-  email         String?        @unique(map: "UK6dotkott2kjsp8vw4d0m25fb7") @db.VarChar(100)
-  gamjaBatch    Int?           @map("gamja_batch")
-  githubId      String         @unique(map: "UKg9s8emobrgjmob2ty2va0l354") @map("github_id") @db.VarChar(100)
-  name          String         @db.VarChar(100)
-  nickname      String         @unique(map: "UK2ty1xmrrgtn89xt7kyxx6ta7h") @db.VarChar(255)
-  position      UserPosition?
-  role          UserRole
-  studentNumber String?        @map("student_number") @db.VarChar(255)
-  comments      Comment[]
-  introduction  Introduction?
-  likes         Like[]
-  posts         Post[]
-  profileImages ProfileImage[]
-  projects      Project[]
-  repository    Repository?
+  userId           BigInt            @id @default(autoincrement()) @map("user_id")
+  createdAt        DateTime          @map("created_at") @db.DateTime(6)
+  updatedAt        DateTime          @map("updated_at") @db.DateTime(6)
+  email            String?           @unique(map: "UK6dotkott2kjsp8vw4d0m25fb7") @db.VarChar(100)
+  gamjaBatch       Int?              @map("gamja_batch")
+  githubId         String            @unique(map: "UKg9s8emobrgjmob2ty2va0l354") @map("github_id") @db.VarChar(100)
+  name             String            @db.VarChar(100)
+  nickname         String            @unique(map: "UK2ty1xmrrgtn89xt7kyxx6ta7h") @db.VarChar(255)
+  position         UserPosition?
+  role             UserRole
+  studentNumber    String?           @map("student_number") @db.VarChar(255)
+  comments         Comment[]
+  githubOauthToken GithubOauthToken?
+  introduction     Introduction?
+  likes            Like[]
+  posts            Post[]
+  profileImages    ProfileImage[]
+  projects         Project[]
+  repository       Repository?
 
   @@map("users")
 }
