@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 import { toLocalDateTimeSeconds } from '../../common/local-date-time.js';
 import type { PageRequest } from '../../common/pageable.js';
 import { ReadCache } from '../../common/read-cache.js';
+import { isJavaBlank } from '../../common/spring-compat.js';
+import { ImageStorage } from '../../infra/storage/image-storage.js';
 import { PostService } from '../post/post.service.js';
 import type { PendingUserResponse } from './dto/pending-user-response.dto.js';
 import type { UserActivityResponse } from './dto/user-activity-response.dto.js';
@@ -29,11 +31,14 @@ const toProfileResponse = (profile: UserProfile): UserProfileResponse => ({
 // 완성·승인 직전에 읽은 내 프로필은 최대 5분 동안 옛 role로 나간다(me/role은 DB를 읽어 바로 바뀐다).
 @Injectable()
 export class UserService {
+  private readonly logger = new Logger(UserService.name);
+
   constructor(
     private readonly users: UserQueryRepository,
     private readonly writes: UserWriteRepository,
     private readonly posts: PostService,
     private readonly cache: ReadCache,
+    private readonly storage: ImageStorage,
   ) {}
 
   // 키는 옛 코드처럼 githubId다. 옛 코드는 예외(404)를 저장하지 않았고 여기도 같다.
@@ -95,6 +100,33 @@ export class UserService {
       throw new BusinessException(ErrorCode.USER_NOT_FOUND);
     if (result.status === 'NOT_PENDING')
       throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+  }
+
+  // 순서는 옛 withdraw와 같다: 사용자 확인(없으면 404 U001) → 글 이미지 파일 → 프로필 이미지 주소 검사와 파일 → DB 한 트랜잭션.
+  // 저장소 삭제는 BusinessException(이 저장소의 주소가 아님 등)만 경고로 넘기고 그 밖의 오류는 그대로 던진다(옛 catch의 타입). 그러면 DB는 그대로다.
+  // 프로필 이미지 주소가 비었으면 400 U008인데, 글 이미지 파일을 지운 **뒤**의 검사라 그때는 글 이미지 파일이 이미 사라져 있다(옛 순서).
+  // 파일을 지운 뒤 DB가 실패하면(자기소개가 있어 외래키에 걸리는 경우, 개선 후보 56번) 파일은 되돌리지 않는다(옛 코드도 같다).
+  // 캐시는 지우지 않는다(옛 메서드에 @CacheEvict가 없다. 개선 후보 57번).
+  async withdraw(githubId: string): Promise<void> {
+    const target = await this.writes.findForWithdraw(githubId);
+    if (target === null) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+    for (const url of target.postImageUrls)
+      await this.deleteFileOrWarn(url, '포스트 이미지 S3 삭제 실패(무시)');
+    if (target.profileImageUrl !== null) {
+      if (isJavaBlank(target.profileImageUrl))
+        throw new BusinessException(ErrorCode.PROFILE_IMAGE_EMPTY);
+      await this.deleteFileOrWarn(target.profileImageUrl, 'S3 삭제 실패(무시)');
+    }
+    await this.writes.withdraw(target.userId);
+  }
+
+  private async deleteFileOrWarn(url: string, warning: string): Promise<void> {
+    try {
+      await this.storage.deleteByUrl(url);
+    } catch (error) {
+      if (!(error instanceof BusinessException)) throw error;
+      this.logger.warn(`${warning}: ${error.message}`);
+    }
   }
 
   // 옛 코드는 토큰의 사용자를 DB에서 다시 읽는다. 그 사이 사라졌다면 404 U001이다.

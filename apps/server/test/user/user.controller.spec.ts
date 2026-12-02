@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { CommonModule } from '../../src/common/common.module.js';
@@ -67,6 +68,7 @@ async function createApp() {
     completeProfile: vi.fn().mockResolvedValue(PROFILE),
     updateProfile: vi.fn().mockResolvedValue(PROFILE),
     approveUserProfile: vi.fn().mockResolvedValue(undefined),
+    withdraw: vi.fn().mockResolvedValue(undefined),
   };
   const moduleRef = await Test.createTestingModule({
     imports: [
@@ -98,7 +100,7 @@ async function createApp() {
     return { status: res.status, body: await res.json() };
   };
   const send = async (
-    method: 'POST' | 'PUT',
+    method: 'POST' | 'PUT' | 'DELETE',
     path: string,
     headers: Record<string, string> = {},
     body?: unknown,
@@ -476,6 +478,66 @@ describe('사용자 쓰기 API', () => {
         { field: 'email', value: '', reason: '공백일 수 없습니다' },
       ]);
       expect(t.service.updateProfile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('DELETE /api/v1/users/me/withdraw', () => {
+    const withdraw = '/api/v1/users/me/withdraw';
+
+    it('토큰이 없으면 403 J004다', async () => {
+      const res = await t.send('DELETE', withdraw);
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ data: 'J004' });
+      expect(t.service.withdraw).not.toHaveBeenCalled();
+    });
+
+    // 옛 규칙표에서 withdraw는 USER, ADMIN만이다(가입을 끝내지 않은 사용자는 탈퇴 API도 못 부른다).
+    it.each(['waiting', 'newbie'])('%s는 403 J005다', async (who) => {
+      const res = await t.send('DELETE', withdraw, t.bearer(who));
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ data: 'J005' });
+      expect(t.service.withdraw).not.toHaveBeenCalled();
+    });
+
+    it.each(['octo', 'boss'])(
+      '%s(USER, ADMIN)는 HTTP 200에 옛 메시지를 받고 data 키는 없다',
+      async (who) => {
+        const res = await t.send('DELETE', withdraw, t.bearer(who));
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({
+          status: 200,
+          message: '삭제되었습니다',
+          timestamp: expect.any(Number),
+        });
+        expect(t.service.withdraw).toHaveBeenCalledWith(who);
+      },
+    );
+
+    it('서비스의 404 U001과 400 U008이 그대로 나간다', async () => {
+      t.service.withdraw.mockRejectedValueOnce(
+        new BusinessException(ErrorCode.USER_NOT_FOUND),
+      );
+      const missing = await t.send('DELETE', withdraw, t.bearer('octo'));
+      expect(missing).toMatchObject({ status: 404, body: { code: 'U001' } });
+
+      t.service.withdraw.mockRejectedValueOnce(
+        new BusinessException(ErrorCode.PROFILE_IMAGE_EMPTY),
+      );
+      const empty = await t.send('DELETE', withdraw, t.bearer('octo'));
+      expect(empty).toMatchObject({ status: 400, body: { code: 'U008' } });
+    });
+
+    // 자기소개가 있어 외래키에 걸리면 BusinessException이 아닌 DB 오류가 올라온다. 옛 처리기에 전용 처리가 없어서 500 C004였다.
+    it('업무 오류가 아닌 DB 오류는 500 C004다', async () => {
+      const silence = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      t.service.withdraw.mockRejectedValueOnce(new Error('외래키 위반'));
+
+      const res = await t.send('DELETE', withdraw, t.bearer('octo'));
+
+      expect(res).toMatchObject({ status: 500, body: { code: 'C004' } });
+      silence.mockRestore();
     });
   });
 

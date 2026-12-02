@@ -57,6 +57,7 @@ const TRIAL = {
     'publishPost',
     'revisePost',
     'removePost',
+    'withdraw',
   ],
   models: ['Pageable'],
 };
