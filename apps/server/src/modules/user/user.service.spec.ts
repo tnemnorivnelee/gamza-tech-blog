@@ -1,4 +1,6 @@
+import { Logger } from '@nestjs/common';
 import { ErrorCode } from '../../common/error/error-code.js';
+import { InMemoryImageStorage } from '../../infra/storage/in-memory-image-storage.js';
 import { createReadCache } from '../../../test/support/fake-redis.js';
 import type { PostService } from '../post/post.service.js';
 import type {
@@ -60,7 +62,17 @@ function setup() {
       .fn()
       .mockResolvedValue({ status: 'UPDATED', profile: profile() }),
     approve: vi.fn().mockResolvedValue({ status: 'APPROVED' }),
+    findForWithdraw: vi.fn().mockResolvedValue({
+      userId: 7n,
+      postImageUrls: [],
+      profileImageUrl: null,
+    }),
+    withdraw: vi.fn().mockResolvedValue(undefined),
   };
+  const storage = new InMemoryImageStorage();
+  const logWarn = vi
+    .spyOn(Logger.prototype, 'warn')
+    .mockImplementation(() => {});
   // 공개 프로필은 캐시가 붙은 getMyPosts가 아니라 캐시 없는 findPostsByWriter로 글 목록을 읽는다(옛 postQueryPort 직접 호출).
   const posts = {
     findPostsByWriter: vi.fn().mockResolvedValue(POSTS),
@@ -73,11 +85,14 @@ function setup() {
     writes,
     posts,
     redis,
+    storage,
+    logWarn,
     service: new UserService(
       repo as unknown as UserQueryRepository,
       writes as unknown as UserWriteRepository,
       posts as unknown as PostService,
       cache,
+      storage,
     ),
   };
 }
@@ -428,6 +443,179 @@ describe('UserService', () => {
         await expect(service.approveUserProfile(7n)).rejects.toMatchObject({
           errorCode: ErrorCode.INVALID_INPUT_VALUE,
         });
+      });
+    });
+
+    // 옛 withdraw의 순서: 사용자 확인 → 글 이미지 파일 → 프로필 이미지 확인·파일 → DB(트랜잭션 끝). 캐시는 지우지 않는다(옛 메서드에 @CacheEvict가 없다).
+    describe('withdraw', () => {
+      const put = (storage: InMemoryImageStorage, prefix: string) =>
+        storage.uploadFile(
+          { originalName: 'a.png', size: 1, buffer: Buffer.from('x') },
+          prefix,
+        );
+      // 이 저장소의 주소가 아니라서 deleteByUrl이 BusinessException으로 실패하는 주소다(예: GitHub 아바타).
+      const FOREIGN = 'https://avatars.githubusercontent.com/u/1?v=4';
+
+      it('글 이미지와 프로필 이미지 파일을 저장소에서 지운 뒤 DB를 지운다. 캐시는 그대로다', async () => {
+        const { service, writes, storage, redis } = setup();
+        const postImage = await put(storage, 'post-images/59');
+        const profileImage = await put(storage, 'profile-images');
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [postImage],
+          profileImageUrl: profileImage,
+        });
+        withCache(redis);
+        let filesWhenDbDeleted = -1;
+        writes.withdraw.mockImplementation(() => {
+          filesWhenDbDeleted = storage.files.size;
+          return Promise.resolve();
+        });
+
+        await expect(service.withdraw('octo')).resolves.toBeUndefined();
+
+        expect(writes.findForWithdraw).toHaveBeenCalledWith('octo');
+        expect(filesWhenDbDeleted).toBe(0);
+        expect(writes.withdraw).toHaveBeenCalledWith(7n);
+        expect(redis.values.size).toBe(3);
+      });
+
+      it('사용자가 없으면 404 U001이고 저장소도 DB도 부르지 않는다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue(null);
+        const deleteSpy = vi.spyOn(storage, 'deleteByUrl');
+
+        await expect(service.withdraw('ghost')).rejects.toMatchObject({
+          errorCode: ErrorCode.USER_NOT_FOUND,
+        });
+
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(writes.withdraw).not.toHaveBeenCalled();
+      });
+
+      it('글도 프로필 이미지도 없으면 저장소를 부르지 않고 DB만 지운다', async () => {
+        const { service, writes, storage } = setup();
+        const deleteSpy = vi.spyOn(storage, 'deleteByUrl');
+
+        await service.withdraw('octo');
+
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(writes.withdraw).toHaveBeenCalledWith(7n);
+      });
+
+      // 옛 catch (BusinessException e)는 "이 저장소의 주소가 아님" 같은 저장소 오류를 경고만 남기고 넘어간다. 글 이미지와 프로필 이미지의 문구가 다르다.
+      it('글 이미지 삭제가 BusinessException으로 실패하면 경고만 남기고 다음 이미지와 DB를 계속한다', async () => {
+        const { service, writes, storage, logWarn } = setup();
+        const second = await put(storage, 'post-images/60');
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [FOREIGN, second],
+          profileImageUrl: null,
+        });
+
+        await expect(service.withdraw('octo')).resolves.toBeUndefined();
+
+        expect(logWarn).toHaveBeenCalledWith(
+          expect.stringMatching(/^포스트 이미지 S3 삭제 실패\(무시\): .+/),
+        );
+        expect(storage.files.size).toBe(0);
+        expect(writes.withdraw).toHaveBeenCalledWith(7n);
+      });
+
+      it('프로필 이미지 삭제가 BusinessException으로 실패하면 경고만 남기고 DB를 계속한다', async () => {
+        const { service, writes, logWarn } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [],
+          profileImageUrl: FOREIGN,
+        });
+
+        await expect(service.withdraw('octo')).resolves.toBeUndefined();
+
+        expect(logWarn).toHaveBeenCalledWith(
+          expect.stringMatching(/^S3 삭제 실패\(무시\): .+/),
+        );
+        expect(writes.withdraw).toHaveBeenCalledWith(7n);
+      });
+
+      it('글 이미지 삭제가 BusinessException이 아닌 오류로 실패하면 그대로 실패하고 DB는 부르지 않는다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [await put(storage, 'post-images/59')],
+          profileImageUrl: null,
+        });
+        vi.spyOn(storage, 'deleteByUrl').mockRejectedValue(
+          new Error('연결 끊김'),
+        );
+
+        await expect(service.withdraw('octo')).rejects.toThrow('연결 끊김');
+
+        expect(writes.withdraw).not.toHaveBeenCalled();
+      });
+
+      it('프로필 이미지 삭제가 BusinessException이 아닌 오류로 실패하면 그대로 실패하고 DB는 부르지 않는다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [],
+          profileImageUrl: await put(storage, 'profile-images'),
+        });
+        vi.spyOn(storage, 'deleteByUrl').mockRejectedValue(
+          new Error('연결 끊김'),
+        );
+
+        await expect(service.withdraw('octo')).rejects.toThrow('연결 끊김');
+
+        expect(writes.withdraw).not.toHaveBeenCalled();
+      });
+
+      // 옛 validateForDelete가 글 이미지 파일을 지운 **뒤**에 프로필 이미지 주소를 검사한다. 그래서 실패해도 글 이미지 파일은 이미 사라져 있다.
+      it('프로필 이미지 주소가 비어 있으면 400 U008이고, 그때 글 이미지 파일은 이미 지워졌고 DB는 부르지 않는다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [await put(storage, 'post-images/59')],
+          profileImageUrl: '  ',
+        });
+
+        await expect(service.withdraw('octo')).rejects.toMatchObject({
+          errorCode: ErrorCode.PROFILE_IMAGE_EMPTY,
+        });
+
+        expect(storage.files.size).toBe(0);
+        expect(writes.withdraw).not.toHaveBeenCalled();
+      });
+
+      // 비었는지는 Java의 isBlank(Character.isWhitespace)로 본다. 줄 바꿈 없는 공백(U+00A0)은 Java에서는 공백이 아니라서 비지 않은 주소다.
+      it('줄 바꿈 없는 공백(U+00A0)만 있는 주소는 비지 않은 것으로 보고 지우기를 시도한다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [],
+          profileImageUrl: ' ',
+        });
+        const deleteSpy = vi.spyOn(storage, 'deleteByUrl');
+
+        await expect(service.withdraw('octo')).resolves.toBeUndefined();
+
+        expect(deleteSpy).toHaveBeenCalledWith(' ');
+        expect(writes.withdraw).toHaveBeenCalledWith(7n);
+      });
+
+      // 옛 서버도 파일을 먼저 지우고 DB가 실패하면(예: 자기소개 때문에 외래키에 걸림) 파일만 사라졌다(개선 후보 56번).
+      it('DB 삭제가 실패하면 그 오류를 그대로 던지고, 지운 파일은 되돌리지 않는다', async () => {
+        const { service, writes, storage } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [await put(storage, 'post-images/59')],
+          profileImageUrl: null,
+        });
+        writes.withdraw.mockRejectedValue(new Error('외래키 위반'));
+
+        await expect(service.withdraw('octo')).rejects.toThrow('외래키 위반');
+
+        expect(storage.files.size).toBe(0);
       });
     });
   });

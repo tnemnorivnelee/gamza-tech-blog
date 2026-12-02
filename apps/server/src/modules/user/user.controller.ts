@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiBody, ApiOperation } from '@nestjs/swagger';
 import { ResponseDto } from '../../common/dto/response.dto.js';
 import { parsePageable } from '../../common/pageable.js';
@@ -52,6 +61,16 @@ export class UserController {
       '프로필이 수정되었습니다',
       await this.users.updateProfile(user.githubId, fields),
     );
+  }
+
+  // 기본 규칙(USER, ADMIN)이다. 글·댓글·좋아요·프로필 이미지 같은 딸린 데이터를 모두 지우고, 성공하면 data 없이 메시지만 준다.
+  // 자기소개를 쓴 사용자는 옛 서버처럼 실패한다(500 C004, 개선 후보 56번). 캐시는 지우지 않는다.
+  @ApiOperation({ summary: '계정 삭제' })
+  @Delete('me/withdraw')
+  @OkString()
+  async withdraw(@CurrentUser() user: User) {
+    await this.users.withdraw(user.githubId);
+    return ResponseDto.of('삭제되었습니다');
   }
 
   // @Roles('PRE_REGISTER'): 가입 화면에서 막 로그인한 사용자만 부른다(옛 hasRole('PRE_REGISTER')). 저장하면 role이 PENDING이 되어 관리자의 승인을 기다린다.
