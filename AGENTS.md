@@ -59,7 +59,7 @@ apps/server/src/
                      github/ (GithubClient interface and its fetch-based client, provided by GithubModule so that both
                      the auth and post modules can import it without a module cycle);
                      (planned) gemini
-apps/server/test/    tests that start an HTTP app (contract/, error/); support/ is the shared setup of the real-MySQL specs
+apps/server/test/    tests that start an HTTP app (contract/, error/, e2e/); support/ is the shared setup of the real-MySQL specs
                      and the fake Redis for service specs (fake-redis.ts)
 apps/server/contract/front-contract.json
                      snapshot of the frontend's generated client; regenerate with
@@ -104,7 +104,7 @@ Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass. CI 
 - New logic with branches, parsing, or security impact needs a test. Pin ported behavior with tests (for example: `data` is omitted when null but kept for `0`, `false`, and `''`).
 - Keep the contract comparison test (`test/contract`) passing and widen its scope as controllers are ported. It compares structure, not only names. Never weaken it to make a change pass.
 - `yarn typecheck` covers `test/` because neither vitest nor `nest build` type-checks it.
-- The default `UserRepository` is the Prisma one. A test that starts an app must replace it with `InMemoryUserRepository` (`overrideProvider`). Only `*.repository.spec.ts` files talk to a real MySQL, and they create rows with a test-only prefix and delete them afterwards. The development database holds restored member data. These files run one at a time (the `db` project in `vitest.config.ts`) because concurrent writers deadlock in MySQL; their shared connection setup is `test/support/test-database.ts`. `s3-image-storage.spec.ts` sends real SDK requests to a fake S3 (Adobe S3Mock from `docker-compose.dev.yml`; CI runs it as a service) with explicit dummy credentials and an explicit endpoint, never the default AWS credential chain. Like the Redis and DB specs it skips locally when the server is absent and fails in CI.
+- The default `UserRepository` is the Prisma one. A test that starts an app must replace it with `InMemoryUserRepository` (`overrideProvider`), except the whole-app `*.e2e.spec.ts`. Only `*.repository.spec.ts` files and that e2e spec (it boots `AppModule` with fake GitHub, image storage and Redis, and keeps the real `UserRepository`) talk to a real MySQL, and they create rows with a test-only prefix and delete them afterwards. The development database holds restored member data. These files run one at a time (the `db` project in `vitest.config.ts`) because concurrent writers deadlock in MySQL; their shared connection setup is `test/support/test-database.ts`. `s3-image-storage.spec.ts` sends real SDK requests to a fake S3 (Adobe S3Mock from `docker-compose.dev.yml`; CI runs it as a service) with explicit dummy credentials and an explicit endpoint, never the default AWS credential chain. Like the Redis and DB specs it skips locally when the server is absent and fails in CI.
 
 ## Git workflow (required)
 
