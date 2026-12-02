@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBody,
   ApiOperation,
@@ -15,6 +24,7 @@ import {
   OkListOf,
   OkOf,
   OkPagedOf,
+  OkVoid,
 } from '../../common/swagger/api-decorators.js';
 import { Public } from '../auth/access.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -52,6 +62,37 @@ export class PostController {
   async publishPost(@CurrentUser() user: User, @Body() body: PostRequest) {
     const created = await this.writes.publishPost(user.githubId, body);
     return ResponseDto.of('게시물 작성 성공', created, 201);
+  }
+
+  // 쓴 사람만 고칠 수 있다(남의 글은 403 C006, ADMIN도). 요청 본문은 검사하지 않는다.
+  // 경로의 id는 본문보다 먼저 읽는다(옛 Spring이 인자를 차례로 읽었다). 숫자가 아니면 400 C005다.
+  // 이미지 정리는 요청 중에, GitHub 커밋은 응답 뒤에 한다(post-write.service.ts).
+  @ApiOperation({ summary: '게시물 수정' })
+  @Put(':id')
+  @ApiParam({ name: 'id', type: 'integer', format: 'int64' })
+  @ApiBody({ type: PostRequest })
+  @OkOf(PostResponse)
+  async revisePost(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() body: PostRequest,
+  ) {
+    const revised = await this.writes.revisePost(
+      user.githubId,
+      parsePathLong('id', id),
+      body,
+    );
+    return ResponseDto.of('게시물 수정 성공', revised);
+  }
+
+  // 쓴 사람만 지울 수 있다(남의 글은 403 C006, ADMIN도). 댓글·좋아요·태그 연결 등 딸린 행도 함께 지운다. data는 없다.
+  @ApiOperation({ summary: '게시물 삭제' })
+  @Delete(':id')
+  @ApiParam({ name: 'id', type: 'integer', format: 'int64' })
+  @OkVoid()
+  async removePost(@CurrentUser() user: User, @Param('id') id: string) {
+    await this.writes.removePost(user.githubId, parsePathLong('id', id));
+    return ResponseDto.of('게시물 삭제 성공');
   }
 
   // @Public: 가드가 토큰을 검사하지 않는다. 데코레이터가 없는 라우트는 로그인이 필요하다(기본 규칙).

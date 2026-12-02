@@ -18,7 +18,8 @@ export class UnconfiguredImageStorage extends ImageStorage {
     return Promise.reject(notConfigured());
   }
 
-  // 버킷이 없으니 어떤 주소도 이 저장소의 이미지가 아니다. 글 쓰기는 본문의 이미지를 옮기지도 지우지도 않는다.
+  // 버킷이 없으니 어떤 주소도 이 저장소의 이미지가 아니다. 글 작성은 본문의 이미지를 옮기지 않는다.
+  // 글 수정은 전에 저장한 이미지 행을 모두 "안 쓰는 이미지"로 보고 deleteByUrl을 불러 500으로 실패한다(이미지가 없는 글은 고칠 수 있다).
   ownsUrl(): boolean {
     return false;
   }
