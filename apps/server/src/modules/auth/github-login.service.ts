@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { GithubTokenStore } from '../github-token/github-token-store.js';
+import { ProfileImageService } from '../profile-image/profile-image.service.js';
 import { UserRepository } from '../user/user.repository.js';
 import { GithubClient } from '../../infra/github/github-client.js';
 import { JwtTokenService } from './jwt-token.service.js';
@@ -39,6 +40,7 @@ export class GithubLoginService {
     private readonly jwt: JwtTokenService,
     private readonly tokens: TokenStore,
     private readonly githubTokens: GithubTokenStore,
+    private readonly profileImages: ProfileImageService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -100,7 +102,26 @@ export class GithubLoginService {
     const email = existing ? existing.email : profile.email;
     if (!email?.trim()) void this.fillEmail(githubId, githubToken);
 
+    // 프로필 이미지가 없는 사용자는 GitHub 아바타를 저장소에 복사해 프로필 이미지로 잇는다(옛 GithubPostLoginHandler → enrichGithubDataIfMissing).
+    // 필요한지는 서비스가 DB를 보고 정한다(옛 코드도 로그인마다 봤다). 옛 코드는 프로필을 한 번 더 불러 아바타 주소를 받았지만, 여기서는 이미 받은 프로필을 쓴다.
+    // 위 둘과 마찬가지로 기다리지 않고 실패는 아래에서 삼킨다. 옛 코드는 이 일이 던지면 그 뒤의 토큰 저장을 건너뛰었지만 새 코드는 셋이 서로 상관없다.
+    void this.attachAvatar(githubId, profile.avatarUrl);
+
     return { accessToken, refreshToken };
+  }
+
+  // 로그인은 이미 성공했으므로 어떤 실패도 던지지 않고 로그만 남긴다(improvement-candidates.md 16번).
+  private async attachAvatar(
+    githubId: string,
+    avatarUrl: string | null,
+  ): Promise<void> {
+    try {
+      await this.profileImages.attachGithubAvatarIfAbsent(githubId, avatarUrl);
+    } catch (error) {
+      this.logger.warn(
+        `로그인 뒤 프로필 이미지 보강 실패 githubId=${githubId} cause=${describe(error)}`,
+      );
+    }
   }
 
   // 옛 GithubPostLoginHandler의 토큰 저장 부분. 로그인은 이미 성공했으므로 던지지 않고 로그만 남긴다(improvement-candidates.md 16번).

@@ -14,6 +14,7 @@ import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
 import { GithubTokenStore } from '../../src/modules/github-token/github-token-store.js';
 import { InMemoryGithubTokenStore } from '../../src/modules/github-token/in-memory-github-token-store.js';
+import { ProfileImageService } from '../../src/modules/profile-image/profile-image.service.js';
 import { InMemoryUserRepository } from '../../src/modules/user/in-memory-user.repository.js';
 import { UserRepository } from '../../src/modules/user/user.repository.js';
 
@@ -124,6 +125,10 @@ async function createApp(env: Record<string, string> = {}) {
     vi.stubEnv(name, value);
   }
   const github = new FakeGithubClient();
+  // 프로필 이미지 보강은 가짜다. 진짜는 GitHub 아바타를 내려받아 저장소에 올리고 DB에 쓴다(profile-image.service.spec.ts가 본다).
+  const profileImages = {
+    attachGithubAvatarIfAbsent: vi.fn().mockResolvedValue(undefined),
+  };
   const moduleRef = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({
@@ -146,6 +151,8 @@ async function createApp(env: Record<string, string> = {}) {
     // GitHub 토큰 보관소도 메모리 가짜다. 기본(암호화해서 DB에)을 그대로 두면 이 시험이 개발용 DB를 건드린다.
     .overrideProvider(GithubTokenStore)
     .useClass(InMemoryGithubTokenStore)
+    .overrideProvider(ProfileImageService)
+    .useValue(profileImages)
     .compile();
   const app = moduleRef.createNestApplication();
   await app.listen(0);
@@ -187,6 +194,7 @@ async function createApp(env: Record<string, string> = {}) {
   return {
     app,
     github,
+    profileImages,
     get,
     start,
     callback,
@@ -514,6 +522,93 @@ describe('GitHub 로그인', () => {
 
       expect(t.github.calls.some((c) => c.startsWith('email:'))).toBe(false);
     });
+  });
+
+  // 프로필 이미지가 없는 사용자에게 GitHub 아바타를 저장소에 복사해 잇는다(옛 GithubPostLoginHandler). 필요한지는 서비스가 DB를 보고 정한다.
+  describe('로그인 뒤 프로필 이미지 보강', () => {
+    const AVATAR = 'https://avatars.githubusercontent.com/u/1001';
+    const attach = () => t.profileImages.attachGithubAvatarIfAbsent;
+
+    it('새 사용자도 기존 사용자도 로그인할 때마다 프로필의 아바타 주소로 부른다', async () => {
+      await t.login();
+      await t.users.create({
+        githubId: 'g_2002',
+        role: 'USER',
+        name: '다른 사람',
+        nickname: 'other',
+        email: 'other@example.com',
+      });
+      t.github.profile = { ...t.github.profile, id: 2002 };
+      await t.login();
+
+      await vi.waitFor(() => expect(attach()).toHaveBeenCalledTimes(2));
+      expect(attach()).toHaveBeenNthCalledWith(1, 'g_1001', AVATAR);
+      expect(attach()).toHaveBeenNthCalledWith(2, 'g_2002', AVATAR);
+    });
+
+    it('프로필에 아바타 주소가 없어도(null) 그대로 넘긴다. 없는 것으로 보는 일은 서비스가 한다', async () => {
+      t.github.profile = { ...t.github.profile, avatarUrl: null };
+
+      await t.login();
+
+      await vi.waitFor(() =>
+        expect(attach()).toHaveBeenCalledWith('g_1001', null),
+      );
+    });
+
+    it('보강이 끝나지 않아도 로그인 응답은 기다리지 않는다', async () => {
+      attach().mockReturnValue(new Promise(() => {}));
+
+      const res = await t.login();
+
+      expect(res.status).toBe(302);
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      expect(authCookies(res)).toHaveLength(2);
+    });
+
+    it('보강이 실패해도 로그인은 성공하고, 경고에는 사용자와 이유만 싣는다', async () => {
+      attach().mockRejectedValueOnce(
+        new Error('이미지 저장소가 설정되지 않았다'),
+      );
+
+      const res = await t.login();
+
+      expect(res.location).toBe('https://blog.gamza.xyz');
+      expect(authCookies(res)).toHaveLength(2);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+      const message = String(warn.mock.calls[0][0]);
+      expect(message).toContain('g_1001');
+      expect(message).toContain('이미지 저장소가 설정되지 않았다');
+      expect(message).not.toContain(GITHUB_TOKEN);
+    });
+
+    // 옛 코드는 보강이 던지면 그 뒤의 토큰 저장을 건너뛰었다(같은 try 안, 개선 후보 16번과 같은 줄기). 새 코드는 셋이 서로 상관없다.
+    it('보강이 실패해도 GitHub 토큰은 저장하고 이메일도 채운다', async () => {
+      t.github.profile = { ...t.github.profile, email: null };
+      attach().mockRejectedValueOnce(new Error('실패'));
+
+      await t.login();
+
+      await vi.waitFor(() =>
+        expect(t.githubTokens.tokens.get('g_1001')).toBe(GITHUB_TOKEN),
+      );
+      await vi.waitFor(async () =>
+        expect((await t.users.findByGithubId('g_1001'))?.email).toBe(
+          'primary@example.com',
+        ),
+      );
+    });
+
+    it.each(['exchange', 'profile'] as const)(
+      '로그인이 실패하면(%s) 부르지 않는다',
+      async (step) => {
+        t.github.fail = step;
+
+        await t.login();
+
+        expect(attach()).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('로그인 뒤 GitHub 토큰 저장', () => {

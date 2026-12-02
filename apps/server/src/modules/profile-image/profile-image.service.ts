@@ -2,13 +2,18 @@ import { Injectable, Logger } from '@nestjs/common';
 import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 import { ReadCache } from '../../common/read-cache.js';
+import { isJavaBlank } from '../../common/spring-compat.js';
+import { downloadImage } from '../../infra/storage/download-image.js';
 import {
   type ImageFile,
   ImageStorage,
 } from '../../infra/storage/image-storage.js';
 import type { ProfileImageResponse } from './dto/profile-image-response.dto.js';
 import { ProfileImageRepository } from './profile-image.repository.js';
-import { validateProfileImageFile } from './profile-image.validator.js';
+import {
+  validateProfileImageFile,
+  validateProfileImageUrl,
+} from './profile-image.validator.js';
 
 // 옛 S3 폴더 이름이다. 옛 코드는 상수 이름이 POST_IMAGES_PREFIX였지만 값은 "profile-images"다.
 const PROFILE_IMAGES_PREFIX = 'profile-images';
@@ -60,5 +65,30 @@ export class ProfileImageService {
       await this.images.deleteImages(user.userId);
     }
     await this.cache.evict('userProfile', githubId);
+  }
+
+  // 로그인 뒤 GitHub 아바타를 프로필 이미지로 잇는다(옛 getGithubEnrichmentState와 enrichGithubDataIfMissing의 프로필 이미지 부분).
+  // 이미 글자가 있는 주소의 프로필 이미지가 있거나 아바타 주소가 비어 있으면 아무것도 하지 않는다. 공백뿐인 주소의 행은 없는 것으로 보고 새 행으로 바꾼다.
+  // 주소 검사에 걸리면 던진다(옛 validateUrl이 try 밖이었다). 올리기 실패(HTTPS 아님, 내려받기 실패, 저장소의 BusinessException)는 경고만 남기고 넘어가고,
+  // 그 밖의 오류(저장소 연결 실패, DB)는 던진다(옛 catch의 타입). 캐시는 지우지 않는다(옛 코드에 @CacheEvict가 없다).
+  async attachGithubAvatarIfAbsent(
+    githubId: string,
+    avatarUrl: string | null,
+  ): Promise<void> {
+    const user = await this.images.findUserWithImage(githubId);
+    if (!user) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+    if (user.imageUrl !== null && !isJavaBlank(user.imageUrl)) return;
+    if (avatarUrl === null || isJavaBlank(avatarUrl)) return;
+    validateProfileImageUrl(avatarUrl);
+    try {
+      const file = await downloadImage(avatarUrl);
+      const url = await this.storage.uploadFile(file, PROFILE_IMAGES_PREFIX);
+      await this.images.replaceImage(user.userId, url);
+    } catch (error) {
+      if (!(error instanceof BusinessException)) throw error;
+      this.logger.warn(
+        `프로필 이미지 업로드 실패(계속 진행): ${error.message}`,
+      );
+    }
   }
 }
