@@ -11,5 +11,7 @@ import { ProfileImageService } from './profile-image.service.js';
   imports: [PrismaModule, ImageStorageModule, ReadCacheModule],
   controllers: [ProfileImageController],
   providers: [ProfileImageService, ProfileImageRepository],
+  // 로그인(AuthModule)이 GitHub 아바타를 프로필 이미지로 이을 때 쓴다.
+  exports: [ProfileImageService],
 })
 export class ProfileImageModule {}

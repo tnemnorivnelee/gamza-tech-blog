@@ -12,6 +12,7 @@ import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { GithubModule } from '../../infra/github/github.module.js';
 import { RedisModule } from '../../infra/redis/redis.module.js';
 import { GithubTokenModule } from '../github-token/github-token.module.js';
+import { ProfileImageModule } from '../profile-image/profile-image.module.js';
 import { UserModule } from '../user/user.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
@@ -34,6 +35,8 @@ import { TokenStore } from './token-store.js';
     GithubTokenModule,
     // 로그인 흐름이 GitHub에 보내는 요청(GithubClient). 시험은 가짜를 끼운다.
     GithubModule,
+    // 로그인 뒤 GitHub 아바타를 프로필 이미지로 잇는 일(ProfileImageService).
+    ProfileImageModule,
     // JwtModule(토큰 서명·검증 도구)을 설정한다. registerAsync는 ConfigService가 준비된 뒤
     // useFactory를 실행해 설정값을 얻는다. inject에 적은 부품이 useFactory의 인자로 들어온다.
     JwtModule.registerAsync({

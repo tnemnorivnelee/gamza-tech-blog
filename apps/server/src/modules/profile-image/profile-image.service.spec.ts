@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 import { InMemoryImageStorage } from '../../infra/storage/in-memory-image-storage.js';
@@ -287,6 +288,165 @@ describe('ProfileImageService', () => {
       await expect(
         storage.deleteByUrl('https://example.com/x.png'),
       ).rejects.toBeInstanceOf(BusinessException);
+    });
+  });
+
+  // 로그인 뒤 GitHub 아바타를 프로필 이미지로 잇는다(옛 getGithubEnrichmentState + enrichGithubDataIfMissing의 프로필 이미지 부분).
+  // 내려받기는 전역 fetch를 가짜로 바꿔 확인한다. 캐시는 지우지 않는다(옛 코드에 @CacheEvict가 없다).
+  describe('attachGithubAvatarIfAbsent', () => {
+    const AVATAR = 'https://avatars.githubusercontent.com/u/1001?v=4';
+    const fetchMock = vi.fn<typeof fetch>();
+    let warn: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      vi.stubGlobal('fetch', fetchMock);
+      // 응답은 한 번 읽으면 비므로 부를 때마다 새로 만든다.
+      fetchMock.mockImplementation(() => Promise.resolve(new Response('abc')));
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      fetchMock.mockReset();
+      vi.restoreAllMocks();
+    });
+
+    it('프로필 이미지가 없으면 내려받아 profile-images 폴더에 올리고 행으로 잇는다. 캐시는 지우지 않는다', async () => {
+      const { service, repo, storage, redis, seedCache } = setup();
+      seedCache();
+
+      await service.attachGithubAvatarIfAbsent('octo', AVATAR);
+
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(AVATAR);
+      const [[key, stored]] = [...storage.files.entries()];
+      expect(key.startsWith('profile-images/')).toBe(true);
+      // 아바타 경로(/u/1001)에는 확장자가 없어서 이름이 "1001"이고 내용 종류는 octet-stream이다(옛 코드와 같다).
+      expect(key.endsWith('_1001')).toBe(true);
+      expect(stored.contentType).toBe('application/octet-stream');
+      expect(stored.buffer.toString()).toBe('abc');
+      expect(repo.findUserWithImage).toHaveBeenCalledWith('octo');
+      expect(repo.replaceImage).toHaveBeenCalledWith(
+        7n,
+        `${storage.bucketUrl}${key}`,
+      );
+      expect(redis.values.size).toBe(2);
+    });
+
+    it('이미 글자가 있는 프로필 이미지 주소가 있으면 아무것도 하지 않는다', async () => {
+      const { service, repo, storage } = setup();
+      repo.findUserWithImage.mockResolvedValue({
+        userId: 7n,
+        imageUrl: 'https://x.test/mine.png',
+      });
+
+      await service.attachGithubAvatarIfAbsent('octo', AVATAR);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(repo.replaceImage).not.toHaveBeenCalled();
+      expect(storage.files.size).toBe(0);
+    });
+
+    // 옛 needsProfileImage: 행이 없거나 주소에 글자가 없으면 필요하다. 공백뿐인 행은 새 행으로 바뀐다.
+    it('주소가 공백뿐인 행은 없는 것으로 보고 바꾼다', async () => {
+      const { service, repo } = setup();
+      repo.findUserWithImage.mockResolvedValue({ userId: 7n, imageUrl: '  ' });
+
+      await service.attachGithubAvatarIfAbsent('octo', AVATAR);
+
+      expect(repo.replaceImage).toHaveBeenCalledOnce();
+    });
+
+    it.each([null, '', '   '])(
+      'GitHub가 준 아바타 주소가 비어 있으면(%j) 내려받지 않는다',
+      async (avatarUrl) => {
+        const { service, repo } = setup();
+
+        await service.attachGithubAvatarIfAbsent('octo', avatarUrl);
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(repo.replaceImage).not.toHaveBeenCalled();
+      },
+    );
+
+    it('사용자가 없으면 404 U001이다', async () => {
+      const { service, repo } = setup();
+      repo.findUserWithImage.mockResolvedValue(null);
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('ghost', AVATAR),
+      ).rejects.toMatchObject({ errorCode: ErrorCode.USER_NOT_FOUND });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    // 옛 코드는 아바타가 있는지 보기 전에 사용자부터 읽는다(없으면 U001).
+    it('사용자가 없으면 아바타 주소가 비어 있어도 404 U001이다', async () => {
+      const { service, repo } = setup();
+      repo.findUserWithImage.mockResolvedValue(null);
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('ghost', null),
+      ).rejects.toMatchObject({ errorCode: ErrorCode.USER_NOT_FOUND });
+    });
+
+    // 옛 validateUrl은 try 밖이라 BusinessException이 그대로 올라간다(로그인 쪽이 로그만 남긴다).
+    it('주소 검사에 걸리면 던지고 내려받지 않는다', async () => {
+      const { service, repo } = setup();
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('octo', 'https://img.test/a'),
+      ).rejects.toMatchObject({
+        errorCode: ErrorCode.PROFILE_IMAGE_INVALID_TYPE,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(repo.replaceImage).not.toHaveBeenCalled();
+    });
+
+    // 옛 catch (BusinessException)은 올리기 실패(HTTPS 아님, 내려받기 실패 등)를 경고만 남기고 넘어간다.
+    it.each([
+      ['HTTPS가 아니면', 'http://avatars.githubusercontent.com/u/1001'],
+      ['내려받기가 실패하면', AVATAR],
+    ])('%s 경고만 남기고 넘어가며 DB는 쓰지 않는다', async (_name, url) => {
+      const { service, repo, storage } = setup();
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(new Response('nope', { status: 404 })),
+      );
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('octo', url),
+      ).resolves.toBeUndefined();
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^프로필 이미지 업로드 실패\(계속 진행\): .+/),
+      );
+      expect(repo.replaceImage).not.toHaveBeenCalled();
+      expect(storage.files.size).toBe(0);
+    });
+
+    it('저장소가 BusinessException으로 올리기에 실패해도 경고만 남기고 넘어간다', async () => {
+      const { service, repo, storage } = setup();
+      vi.spyOn(storage, 'uploadFile').mockRejectedValue(
+        new BusinessException(ErrorCode.PROFILE_IMAGE_UPLOAD_FAILED),
+      );
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('octo', AVATAR),
+      ).resolves.toBeUndefined();
+
+      expect(warn).toHaveBeenCalledOnce();
+      expect(repo.replaceImage).not.toHaveBeenCalled();
+    });
+
+    it('BusinessException이 아닌 오류는 무시하지 않고 DB도 쓰지 않는다', async () => {
+      const { service, repo, storage } = setup();
+      vi.spyOn(storage, 'uploadFile').mockRejectedValue(new Error('연결 끊김'));
+
+      await expect(
+        service.attachGithubAvatarIfAbsent('octo', AVATAR),
+      ).rejects.toThrow('연결 끊김');
+
+      expect(repo.replaceImage).not.toHaveBeenCalled();
     });
   });
 });
