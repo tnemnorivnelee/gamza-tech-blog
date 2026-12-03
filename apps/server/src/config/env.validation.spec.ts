@@ -578,8 +578,9 @@ describe('챗봇 설정', () => {
     );
   });
 
-  it('GEMINI_MODEL의 기본값은 옛 설정의 모델이다', () => {
-    expect(validateEnv(base).GEMINI_MODEL).toBe('gemini-2.5-flash');
+  // 옛 설정의 gemini-2.5-flash가 아니다(무료 등급 한도 표에서 사라졌다). 이유는 docs/m7-chatbot-plan.md 6절.
+  it('GEMINI_MODEL의 기본값은 gemini-3.5-flash-lite다', () => {
+    expect(validateEnv(base).GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
     expect(
       validateEnv({ ...base, GEMINI_MODEL: 'gemini-test' }).GEMINI_MODEL,
     ).toBe('gemini-test');

@@ -20,7 +20,7 @@ function create(env: Record<string, unknown> = {}) {
   return new FetchGeminiClient(
     new ConfigService({
       GEMINI_API_KEY: KEY,
-      GEMINI_MODEL: 'gemini-2.5-flash',
+      GEMINI_MODEL: 'gemini-3.5-flash-lite',
       ...env,
     }),
   );
@@ -44,7 +44,7 @@ describe('FetchGeminiClient.generateTextWithSystem', () => {
 
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${KEY}`,
       );
       expect(init?.method).toBe('POST');
       expect(init?.headers).toEqual({

@@ -187,10 +187,11 @@ export class EnvironmentVariables {
   @RequiredInProduction()
   GEMINI_API_KEY?: string;
 
-  // 챗봇이 쓰는 Gemini 모델 이름. 기본값은 옛 설정(gemini.api.model)이다. 옛 Spring도 환경변수로 덮어쓸 수 있었다.
-  // Google이 모델을 내리면 코드를 고치지 않고 이 값만 바꾸려는 것이다(gemini-2.5-flash가 아직 쓸 수 있는지는 확인하지 못했다).
+  // 챗봇이 쓰는 Gemini 모델 이름. 옛 설정(gemini.api.model)은 gemini-2.5-flash였지만, 2026-12-03에 AI Studio의 무료 등급 한도 표에 그 모델이 없어서
+  // 같은 Flash 계열 가운데 무료 이용량이 가장 많은 gemini-3.5-flash-lite를 기본값으로 둔다(docs/m7-chatbot-plan.md 6절).
+  // 옛 Spring도 환경변수로 덮어쓸 수 있었다. Google이 모델을 내리면 코드를 고치지 않고 이 값만 바꾼다.
   @IsNotEmpty()
-  GEMINI_MODEL: string = 'gemini-2.5-flash';
+  GEMINI_MODEL: string = 'gemini-3.5-flash-lite';
 
   // 챗봇 응답을 Redis에 저장해 두는 시간(초). 0이면 저장하지 않는다. 기본값은 옛 설정(gamza.chatbot.cache-ttl-seconds)의 0이다.
   @IsInt()
