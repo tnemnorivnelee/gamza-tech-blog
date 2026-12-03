@@ -18,6 +18,8 @@ const database = {
 };
 // 운영에서는 이미지 저장소(S3) 버킷도 필수다. 자격 증명은 SDK가 직접 읽어서 여기 없다.
 const storage = { S3_BUCKET: 'gamza-dev-images' };
+// 운영에서는 Gemini API 키도 필수다. 시험용 가짜 값이고, 파일에 적지 않고 계산한다.
+const gemini = { GEMINI_API_KEY: Buffer.alloc(8, 'g').toString('hex') };
 
 describe('validateEnv', () => {
   it('값이 없으면 기본값을 쓴다', () => {
@@ -111,6 +113,7 @@ describe('validateEnv', () => {
         ...github,
         ...database,
         ...storage,
+        ...gemini,
         NODE_ENV: 'production',
       };
       expect(() => validateEnv(prod)).toThrow('COOKIE_DOMAIN');
@@ -193,6 +196,7 @@ describe('validateEnv', () => {
         ...base,
         ...github,
         ...storage,
+        ...gemini,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       };
@@ -264,6 +268,7 @@ describe('validateEnv', () => {
         ...github,
         ...database,
         ...storage,
+        ...gemini,
         NODE_ENV: 'production',
       };
       const { [name]: _removed, ...without } = prod as Record<string, string>;
@@ -281,6 +286,7 @@ describe('validateEnv', () => {
         ...github,
         ...database,
         ...storage,
+        ...gemini,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       });
@@ -401,6 +407,7 @@ describe('validateEnv', () => {
         ...githubWithoutKey,
         ...database,
         ...storage,
+        ...gemini,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       };
@@ -448,6 +455,7 @@ describe('validateEnv', () => {
         ...base,
         ...github,
         ...database,
+        ...gemini,
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       };
@@ -540,4 +548,58 @@ describe('validateEnv', () => {
     expect(message).toContain('JWT_SECRET');
     expect(message).not.toContain(tooShort);
   });
+});
+
+// 챗봇(M7). 옛 gemini.api.key는 비면 앱이 뜨지 않았다(@NotBlank). 새 서버는 운영에서만 필수로 막고, 개발에서는 비워 두면 챗봇 요청이 500이다.
+describe('챗봇 설정', () => {
+  const prod = {
+    ...base,
+    ...github,
+    ...database,
+    ...storage,
+    COOKIE_DOMAIN: '.gamza.xyz',
+    NODE_ENV: 'production',
+  };
+
+  it('GEMINI_API_KEY는 개발에서 비워 둘 수 있다(없음과 빈 문자열은 같다)', () => {
+    expect(validateEnv(base).GEMINI_API_KEY).toBeUndefined();
+    expect(
+      validateEnv({ ...base, GEMINI_API_KEY: '' }).GEMINI_API_KEY,
+    ).toBeUndefined();
+  });
+
+  it('운영에서는 GEMINI_API_KEY가 필수다. 없거나 비어 있으면 던진다', () => {
+    expect(() => validateEnv(prod)).toThrow(/GEMINI_API_KEY/);
+    expect(() => validateEnv({ ...prod, GEMINI_API_KEY: '' })).toThrow(
+      /GEMINI_API_KEY/,
+    );
+    expect(validateEnv({ ...prod, ...gemini }).GEMINI_API_KEY).toBe(
+      gemini.GEMINI_API_KEY,
+    );
+  });
+
+  it('GEMINI_MODEL의 기본값은 옛 설정의 모델이다', () => {
+    expect(validateEnv(base).GEMINI_MODEL).toBe('gemini-2.5-flash');
+    expect(
+      validateEnv({ ...base, GEMINI_MODEL: 'gemini-test' }).GEMINI_MODEL,
+    ).toBe('gemini-test');
+  });
+
+  // 옛 master 설정은 0(캐시 끔)이다.
+  it('CHATBOT_CACHE_TTL_SECONDS의 기본값은 0이고 문자열 숫자를 숫자로 바꾼다', () => {
+    expect(validateEnv(base).CHATBOT_CACHE_TTL_SECONDS).toBe(0);
+    expect(
+      validateEnv({ ...base, CHATBOT_CACHE_TTL_SECONDS: '300' })
+        .CHATBOT_CACHE_TTL_SECONDS,
+    ).toBe(300);
+  });
+
+  it.each(['-1', '1.5', 'abc'])(
+    'CHATBOT_CACHE_TTL_SECONDS가 %s이면 던진다',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...base, CHATBOT_CACHE_TTL_SECONDS: value }),
+      ).toThrow(/CHATBOT_CACHE_TTL_SECONDS/);
+    },
+  );
 });
