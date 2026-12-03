@@ -182,6 +182,22 @@ export class EnvironmentVariables {
   })
   GITHUB_REDIRECT_URI?: string;
 
+  // Gemini API 키(챗봇). 옛 서버는 키가 비면 뜨지도 않았다. 운영에서는 필수이고, 개발에서 비워 두면 서버는 뜨지만 챗봇 요청이 500이다.
+  // 비밀이라서 검증 메시지에 값을 싣지 않는다(IsNotEmpty의 메시지는 필드 이름만 담는다).
+  @RequiredInProduction()
+  GEMINI_API_KEY?: string;
+
+  // 챗봇이 쓰는 Gemini 모델 이름. 옛 설정(gemini.api.model)은 gemini-2.5-flash였지만, 2026-12-03에 AI Studio의 무료 등급 한도 표에 그 모델이 없어서
+  // 같은 Flash 계열 가운데 무료 이용량이 가장 많은 gemini-3.5-flash-lite를 기본값으로 둔다(docs/m7-chatbot-plan.md 6절).
+  // 옛 Spring도 환경변수로 덮어쓸 수 있었다. Google이 모델을 내리면 코드를 고치지 않고 이 값만 바꾼다.
+  @IsNotEmpty()
+  GEMINI_MODEL: string = 'gemini-3.5-flash-lite';
+
+  // 챗봇 응답을 Redis에 저장해 두는 시간(초). 0이면 저장하지 않는다. 기본값은 옛 설정(gamza.chatbot.cache-ttl-seconds)의 0이다.
+  @IsInt()
+  @Min(0)
+  CHATBOT_CACHE_TTL_SECONDS: number = 0;
+
   // 로그인이 끝난 뒤 프론트로 돌려보내는 주소 규칙(옛 GithubLoginProperties). 주소는 https://{location}.{접미사}이고,
   // location은 콜백 요청의 쿼리 값을 허용 목록으로 걸러 쓴다(아무 주소로나 보내는 취약점을 막는다). 기본값은 새 프론트(blog.gamza.xyz)다.
   // 정규식이 값을 소문자 영문·숫자·하이픈으로 제한해서, 주소를 만들 때 따로 걸러 낼 필요가 없다.

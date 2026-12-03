@@ -58,7 +58,7 @@ apps/server/src/
                      storage/ (ImageStorage interface, key rules, in-memory fake for tests, an unconfigured default, the S3 adapter on AWS SDK v3);
                      github/ (GithubClient interface and its fetch-based client, provided by GithubModule so that both
                      the auth and post modules can import it without a module cycle);
-                     (planned) gemini
+                     gemini/ (ChatClient interface and its fetch-based client for the chatbot, provided by GeminiModule)
 apps/server/test/    tests that start an HTTP app (contract/, error/, e2e/); support/ is the shared setup of the real-MySQL specs
                      and the fake Redis for service specs (fake-redis.ts)
 apps/server/contract/front-contract.json
@@ -94,7 +94,7 @@ Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass. CI 
 - File names are kebab-case with a type suffix: `comment-request.dto.ts`, `global-exception.filter.ts`. A DTO class name equals the old OpenAPI schema name (`CommentRequest`, `ResponseDto`, ...). Do not rename it, because the frontend's generated client uses that name.
 - Layers: controller -> service -> repository. Import the ORM only in `*.repository.ts`. Add an interface only where an implementation may be swapped (`TokenStore`, `ImageStorage`, `ChatClient`, `GithubClient`, `UserRepository`).
 - Expected failures: `throw new BusinessException(ErrorCode.X)`. Do not create per-domain exception subclasses. Never throw Nest `HttpException` from guards or pipes: the global filter maps every unrecognized exception, including `HttpException`, to 500 `C004`, as the old catch-all did. Never put internal error details in a response.
-- Responses: build bodies with `ResponseDto.of(message, data, status)`. Every success response is HTTP 200, as in the old Spring code. The `@Ok*` decorators (`@OkOf`, `@OkListOf`, `@OkPagedOf`, `@OkString`, ...) set HTTP 200 and document the `data` shape together; use them instead of `@ApiOkResponse`.
+- Responses: build bodies with `ResponseDto.of(message, data, status)`. Every success response is HTTP 200, as in the old Spring code. The one exception to the `ResponseDto` wrapper is the chatbot `chat`, which returns a bare `{content}` because the old controller did (the contract test guards it); it documents its response with `@ApiOkResponse` instead of `@Ok*`. The `@Ok*` decorators (`@OkOf`, `@OkListOf`, `@OkPagedOf`, `@OkString`, ...) set HTTP 200 and document the `data` shape together; use them instead of `@ApiOkResponse`.
 - API contract: `operationId` is the method name and must be unique across controllers. Do not add tags (`autoTagControllers: false`). Keep the global `bearerAuth`. Give every `@ApiProperty` an explicit `type`, and do not enable the `@nestjs/swagger` CLI plugin.
 - Configuration: add every new environment variable to the validation in `config/env.validation.ts` and to `.env.example`. Secrets appear in `.env.example` by name only. Validation messages must not contain values.
 
