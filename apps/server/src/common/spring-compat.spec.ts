@@ -2,6 +2,7 @@ import { ArgumentTypeMismatchException } from './error/input.exception.js';
 import {
   firstQueryValue,
   isJavaBlank,
+  javaStrip,
   javaTrim,
   parseJavaInt,
   parsePathLong,
@@ -50,6 +51,36 @@ describe('javaTrim', () => {
 
   it('공백뿐이면 빈 문자열이다', () => {
     expect(javaTrim('   \n')).toBe('');
+  });
+});
+
+describe('javaStrip (Java String.strip)', () => {
+  it('Character.isWhitespace인 글자를 앞뒤에서 지운다', () => {
+    expect(javaStrip(' \t\n\r\u3000\u2003\u001c가나다\u2028 ')).toBe('가나다');
+  });
+
+  it('가운데는 건드리지 않는다', () => {
+    expect(javaStrip('  a \u3000 b  ')).toBe('a \u3000 b');
+  });
+
+  // 줄바꿈하지 않는 공백 셋(NBSP, U+2007, U+202F)과 NEL, NUL은 Java의 Character.isWhitespace가 아니라서 남는다.
+  it.each(['\u00a0', '\u2007', '\u202f', '\u0085', '\u0000'])(
+    '%j는 공백이 아니라서 지우지 않는다',
+    (ch) => {
+      expect(javaStrip(`${ch}가${ch}`)).toBe(`${ch}가${ch}`);
+    },
+  );
+
+  // javaTrim(U+0020 이하만)과 기준이 다르다.
+  it('전각 공백은 지우고(trim은 남김) NUL은 남긴다(trim은 지움)', () => {
+    expect(javaStrip('\u3000가\u3000')).toBe('가');
+    expect(javaTrim('\u3000가\u3000')).toBe('\u3000가\u3000');
+    expect(javaStrip('\u0000가')).toBe('\u0000가');
+    expect(javaTrim('\u0000가')).toBe('가');
+  });
+
+  it('공백뿐이면 빈 문자열이다', () => {
+    expect(javaStrip(' \u3000\n')).toBe('');
   });
 });
 

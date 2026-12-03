@@ -41,6 +41,16 @@ const stripJavaWhitespace = (text: string) =>
   Array.from(text)
     .filter((char) => !isJavaWhitespace(char.codePointAt(0) ?? 0))
     .join('');
+// Java의 String.strip(): 앞뒤에서 Character.isWhitespace인 글자를 지운다. javaTrim(U+0020 이하만)과 기준이 다르다:
+// 전각 공백(U+3000) 같은 공백류는 지우고, NUL 같은 제어 문자는 남긴다.
+export function javaStrip(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isJavaWhitespace(text.charCodeAt(start))) start += 1;
+  while (end > start && isJavaWhitespace(text.charCodeAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+}
+
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 

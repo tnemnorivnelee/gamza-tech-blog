@@ -8,6 +8,8 @@ import { setupSwagger } from '../../src/common/swagger/setup-swagger.js';
 import { AuthController } from '../../src/modules/auth/auth.controller.js';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
 import type { RequestWithUser } from '../../src/modules/auth/current-user.decorator.js';
+import { ChatController } from '../../src/modules/chat/chat.controller.js';
+import { ChatService } from '../../src/modules/chat/chat.service.js';
 import { CommentController } from '../../src/modules/comment/comment.controller.js';
 import { CommentService } from '../../src/modules/comment/comment.service.js';
 import { IntroController } from '../../src/modules/introduction/intro.controller.js';
@@ -43,7 +45,7 @@ class FakeAdmissionController {
   }
 }
 
-// 인증·글·태그·소개·사용자·댓글·좋아요·이미지 컨트롤러는 실제 클래스를 쓴다. 명세는 데코레이터만으로 만들어지므로 의존하는 부품은 빈 가짜로 채운다.
+// 인증·글·태그·소개·사용자·댓글·좋아요·이미지·챗봇 컨트롤러는 실제 클래스를 쓴다. 명세는 데코레이터만으로 만들어지므로 의존하는 부품은 빈 가짜로 채운다.
 // AuthModule을 통째로 넣으면 전역 가드가 따라와서 위 가짜 컨트롤러의 응답 시험이 로그인을 요구하게 된다.
 export async function createFakeApp() {
   const moduleRef = await Test.createTestingModule({
@@ -59,6 +61,7 @@ export async function createFakeApp() {
       LikeController,
       PostImageController,
       ProfileImageController,
+      ChatController,
     ],
     providers: [
       { provide: AuthService, useValue: {} },
@@ -69,6 +72,7 @@ export async function createFakeApp() {
       { provide: UserService, useValue: {} },
       { provide: PostImageService, useValue: {} },
       { provide: ProfileImageService, useValue: {} },
+      { provide: ChatService, useValue: {} },
       // 댓글은 진짜 컨트롤러가 응답한다. 서비스만 값을 돌려주는 가짜다(요청의 글 번호를 댓글 번호로 돌려준다).
       {
         provide: CommentService,
