@@ -56,15 +56,16 @@ apps/server/src/
 | 이름 | 기본값 | 운영 | 옛 설정 |
 |---|---|---|---|
 | `GEMINI_API_KEY` | 없음 | **필수** | `gemini.api.key` (`${GEMINI_API_KEY}`, 필수) |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | 선택 | `gemini.api.model` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | 선택 | `gemini.api.model` (옛 값은 `gemini-2.5-flash`, 6절) |
 | `CHATBOT_CACHE_TTL_SECONDS` | `0` (정수, 0 이상) | 선택 | `gamza.chatbot.cache-ttl-seconds` |
 
 - 기본 주소(`https://generativelanguage.googleapis.com/v1beta`)와 시간 제한은 코드의 상수다(바뀔 일이 적다).
 - 옛 서버는 키가 비면 뜨지도 않았다. 새 서버는 운영(`NODE_ENV=production`)에서만 부팅 때 막고, 개발에서는 비워 두면 서버는 뜨지만 챗봇 요청이 500이다(이미지 저장소·GitHub 로그인 설정과 같은 방식). 즉 **키가 생기기 전에는 운영 모드로 서버를 띄울 수 없다**(옛 서버와 같다). CI와 개발용 Compose는 운영 모드로 띄우지 않아서 지금은 영향이 없다.
-- `GEMINI_MODEL`을 설정으로 둔 이유: Google이 모델을 내릴 수 있는데 그때 코드를 고치지 않으려는 것이다. 옛 Spring도 환경변수로 덮어쓸 수 있었다. 아래 6절 참고.
+- `GEMINI_MODEL`을 설정으로 둔 이유: Google이 모델을 내릴 수 있는데 그때 코드를 고치지 않으려는 것이다. 옛 Spring도 환경변수로 덮어쓸 수 있었다. 기본값을 옛 모델에서 바꾼 이유는 6절.
 
 ## 5. 옛 서버와 다른 점
 
+- 기본 모델이 옛 `gemini-2.5-flash`가 아니라 `gemini-3.5-flash-lite`다(6절). 환경변수로 바꿀 수 있다.
 - 키를 안 줘도 개발 서버가 뜬다(위). 운영은 같다.
 - 연결 5초 + 읽기 15초 제한을 요청 전체 15초 하나로 옮겼다(`fetch`는 둘을 나눌 수 없다).
 - Redis 읽기·쓰기 실패를 삼키는 것은 같지만, 새 서버는 경고 로그를 남긴다(옛 코드는 아무것도 남기지 않았다).
@@ -75,7 +76,17 @@ apps/server/src/
 ## 6. 미검증
 
 - **진짜 Gemini를 한 번도 부르지 않았다.** 키가 아직 없다. 요청 모양(주소, 본문, 머리글)은 옛 코드와 가짜 `fetch` 시험으로, 응답 모양은 옛 `GeminiResponse`와 문서 지식으로 맞췄다. 키를 받으면 사용자와 함께 한 번 부르는 것이 좋다(옛 서버가 쓰던 키가 아니라 새 키로).
-- **`gemini-2.5-flash`가 지금도 쓸 수 있는지 모른다.** 검색 결과가 엇갈린다. Google의 종료 일정 문서의 최근 스냅샷에는 종료일 공지가 없다고 나오고, 이전 스냅샷에는 2026-10-16, 개발자 포럼에는 최근 404를 보고한 글이 있다(출처: [Gemini API 모델 지원 중단 문서](https://ai.google.dev/gemini-api/docs/deprecations), [포럼의 보고](https://discuss.ai.google.dev/t/gemini-2-5-flash-and-gemini-2-5-flash-lite-returning-404-no-longer-available-today-july-9-contradicts-oct-16-2026-shutdown-date/174267)). 쓸 수 없으면 챗봇이 500이고, `GEMINI_MODEL`만 바꾸면 된다.
+- **기본 모델을 `gemini-3.5-flash-lite`로 정했다(사용자 요청, 2026-12-03).** 옛 모델 `gemini-2.5-flash`는 쓸 수 있는지 검색 결과가 엇갈렸다([모델 지원 중단 문서](https://ai.google.dev/gemini-api/docs/deprecations), [포럼의 404 보고](https://discuss.ai.google.dev/t/gemini-2-5-flash-and-gemini-2-5-flash-lite-returning-404-no-longer-available-today-july-9-contradicts-oct-16-2026-shutdown-date/174267)). 그래서 사용자의 로그인된 브라우저에서 AI Studio의 비율 제한 화면을 직접 읽었다(프로젝트 1개, "무료 등급", 모든 모델 보기). 그 표에 **`Gemini 2.5 Flash`는 없었다**. 무료 등급의 한도(프로젝트 단위, 그 시점의 값이고 Google이 "보장되지 않는다"고 한 값이다):
+
+  | 모델 | 분당 요청 | 분당 토큰 | 하루 요청 |
+  |---|---|---|---|
+  | **Gemini 3.5 Flash Lite**, Gemini 3.1 Flash Lite | 15 | 250K | **500** |
+  | Gemini 2.5 Flash Lite | 10 | 250K | 20 |
+  | Gemini 3 Flash, 3.6 Flash, 3.8 Flash, 4 Hydrogen | 5 | 250K | 20 |
+  | Gemma 4 26B, 31B | 30 | 16K | 14.4K |
+  | Gemini 2 Flash, 2 Flash Lite, 3.1 Pro, 4 Neon·Carbon·Argon | 0 | 0 | 0 (무료 없음) |
+
+  "옛 모델과 비슷한 수준이면서 무료 이용량이 많은 모델"이라는 기준으로 보면, 하루 20회짜리 Flash들은 너무 적고, Flash Lite 중 3.5와 3.1은 한도가 같아서 더 새로운 3.5를 골랐다. Gemma 4는 하루 요청은 많지만 분당 토큰이 16K라 요청 하나가 2~3K 토큰이면 분당 여섯 번 안팎이고 **[추정]**, Gemma가 `system_instruction`을 받는지 확인하지 못했고 품질도 낮을 것이라 뺐다. Flash Lite는 Flash보다 한 단계 가벼워서 어려운 질문의 답은 못할 수 있지만, 이 챗봇은 블로그 소개를 묻는 짧은 질문이라 괜찮다고 본다 **[추정]**. 모델 이름(`gemini-3.5-flash-lite`)은 표의 이름과 공식 가격 페이지의 글에서 옮긴 것이고 실제 호출로 확인하지 않았다.
 - 운영 서버가 `master`와 같은 설정(시스템 지시문, 블로그 요약, 캐시 만료 0)이었는지 모른다. 옛 Spring은 설정을 환경변수로 덮어쓸 수 있었고 운영 배포 설정은 읽지 못했다.
 - 시스템 지시문과 블로그 요약에는 옛 `master`의 글이 그대로 들어 있다(제작자 이름 세 명, "프로젝트" 기능 안내 포함). 1차 범위 밖인 프로젝트 API가 없어도 지시문은 그대로다.
 - Redis가 닿지 않을 때 `ioredis`가 얼마나 기다리고 던지는지는 시험하지 않았다. 캐시가 꺼져 있으면(기본) Redis를 아예 부르지 않는다.
@@ -101,4 +112,4 @@ apps/server/src/
 
 **확인**: `lint`, `typecheck`, `test`, `build` 통과. 개발 DB의 표별 개수와 개발 Redis의 `cache:*`·`gzb:chat:*` 키는 시험 전후로 같다(0개).
 
-**못 본 것**: 6절. 진짜 Gemini 호출과 `gemini-2.5-flash` 사용 가능 여부, 운영 서버의 실제 설정.
+**못 본 것**: 6절. 진짜 Gemini 호출(`gemini-3.5-flash-lite`로 실제 답이 오는지), 운영 서버의 실제 설정.
