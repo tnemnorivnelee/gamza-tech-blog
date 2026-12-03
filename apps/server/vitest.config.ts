@@ -1,8 +1,8 @@
 import { loadEnv } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 
-// 진짜 MySQL에 쓰는 시험(AGENTS.md: *.repository.spec.ts)이다.
-const DB_SPECS = '**/*.repository.spec.ts';
+// 진짜 MySQL에 쓰는 시험(AGENTS.md)이다: *.repository.spec.ts와, 앱 전체를 진짜 MySQL로 띄워 이어서 부르는 *.e2e.spec.ts.
+const DB_SPECS = ['**/*.repository.spec.ts', '**/*.e2e.spec.ts'];
 
 export default defineConfig(({ mode }) => ({
   test: {
@@ -27,12 +27,12 @@ export default defineConfig(({ mode }) => ({
         test: {
           name: 'unit',
           include: ['**/*.spec.ts'],
-          exclude: [...configDefaults.exclude, DB_SPECS],
+          exclude: [...configDefaults.exclude, ...DB_SPECS],
         },
       },
       {
         extends: true,
-        test: { name: 'db', include: [DB_SPECS], fileParallelism: false },
+        test: { name: 'db', include: DB_SPECS, fileParallelism: false },
       },
     ],
   },
