@@ -1,6 +1,7 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { loadEnv } from 'vite';
 import { PrismaClient } from '../../src/infra/prisma/generated/client.js';
+import { toDatabaseConfig } from '../../src/infra/prisma/prisma.service.js';
 
 // 진짜 MySQL로 하는 시험(*.repository.spec.ts)이 함께 쓰는 접속 준비다. 파일이 셋이 되어 공용으로 뽑았다.
 // 접속 주소는 앱과 같은 환경변수 DATABASE_URL이다. CI는 환경변수로 주고, 로컬에서는 apps/server/.env에서 이 시험들만 직접 읽는다.
@@ -14,10 +15,12 @@ export const databaseUrl =
 // acquireTimeout: 닿지 않는 DB에서 기다리는 시간. 기본값이면 건너뛰기 전에 20초를 기다린다.
 async function canConnect(): Promise<boolean> {
   if (!databaseUrl) return false;
-  const probeUrl = new URL(databaseUrl);
-  probeUrl.searchParams.set('acquireTimeout', '2000');
+  // 앱과 같은 방식(암호화)으로 접속한다. 다르게 접속하면 DB 재시작 직후에 여기만 실패해 시험이 건너뛰어진다.
   const probe = new PrismaClient({
-    adapter: new PrismaMariaDb(probeUrl.toString()),
+    adapter: new PrismaMariaDb({
+      ...toDatabaseConfig(databaseUrl),
+      acquireTimeout: 2000,
+    }),
   });
   try {
     await probe.$queryRaw`SELECT 1 FROM users LIMIT 1`;
