@@ -1,0 +1,18 @@
+# 허용 목록 방식: 모두 빼고, 이미지를 만드는 데 필요한 것만 다시 넣는다.
+# 빌드 컨텍스트가 저장소 루트라서, 하나라도 새면 apps/server/.env(비밀값)나 DB 덤프가 이미지에 들어갈 수 있다.
+**
+
+!package.json
+!yarn.lock
+!apps/server/package.json
+!apps/server/prisma.config.ts
+!apps/server/prisma
+!apps/server/src
+!apps/server/tsconfig.json
+!apps/server/tsconfig.build.json
+!apps/server/nest-cli.json
+
+# 다시 넣은 폴더 안에서도 빼는 것
+**/.env*
+apps/server/src/infra/prisma/generated
+**/*.spec.ts
