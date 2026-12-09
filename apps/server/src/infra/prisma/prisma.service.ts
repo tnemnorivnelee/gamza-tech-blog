@@ -4,6 +4,33 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { PrismaClient } from './generated/client.js';
 
+// 접속 주소를 드라이버 설정 객체로 바꾼다. 주소 문자열로는 "암호화하되 인증서는 확인하지 않음"을 적을 수 없어서 객체가 필요하다.
+// 암호화 없이 접속하면 DB가 재시작한 뒤의 첫 로그인이 실패한다(MySQL 기본 인증 caching_sha2_password).
+// shortcut: 서버 인증서를 확인하지 않는다(DB는 사설망 안에만 있다). HeatWave의 CA 인증서를 구하면 ssl.ca를 넣고 확인을 켠다.
+export function toDatabaseConfig(databaseUrl: string) {
+  try {
+    const url = new URL(databaseUrl);
+    const database = decodeURIComponent(url.pathname.slice(1));
+    // ?옵션은 객체로 옮기지 않는다(형 변환이 빠져 글자 "false"가 참이 된다). 조용히 사라지지 않게 거절한다.
+    if (!database || url.search) throw new Error('unsupported');
+    return {
+      // IPv6 주소의 대괄호는 벗겨서 넘긴다.
+      host: url.hostname.replace(/^\[|\]$/g, ''),
+      port: Number(url.port || 3306),
+      // new URL은 %로 인코딩한 값을 풀지 않고 돌려준다(비밀번호의 @, :, / 등).
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+      database,
+      ssl: { rejectUnauthorized: false },
+    };
+  } catch {
+    // 원래 오류를 붙이지 않는다. new URL의 오류 객체에는 비밀번호가 든 주소가 그대로 담긴다.
+    throw new Error(
+      'DATABASE_URL을 해석할 수 없습니다. 모양은 mysql://사용자:비밀번호@호스트:포트/DB이름 입니다(?옵션 없이, 비밀번호의 특수문자는 %로 인코딩).',
+    );
+  }
+}
+
 // DB 연결 하나를 들고 있는 부품이다(옛 JPA의 EntityManager에 해당한다). 쿼리 메서드(user.findUnique 등)는 부모 PrismaClient가 준다.
 // 이 클래스는 연결만 맡는다. 어떤 테이블을 어떻게 읽을지는 쓰는 쪽(*.repository.ts)이 정한다.
 // @Injectable: Nest가 생성자에 필요한 부품(ConfigService)을 찾아 넣어 주는 대상이라는 표시다.
@@ -14,12 +41,9 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     // DATABASE_URL은 개발에서 비워 둘 수 있다. 빈 문자열을 넘기면 서버는 뜨고, 첫 쿼리에서 어댑터가 "연결 주소 형식" 오류로 막는다
     // (undefined를 그대로 넘기면 생성자가 알아보기 어려운 TypeError로 죽는다).
     // shortcut: 연결 풀 설정(대기 시간, 최대 연결 수)은 어댑터 기본값이다. 옛 서버는 HikariCP 기본값으로 연결 대기 10초, 유휴 10분, 최대 수명 약 28분을 뒀다.
-    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(RDS)를 만들 때 주소의 옵션(acquireTimeout 등)으로 맞춘다.
-    super({
-      adapter: new PrismaMariaDb(
-        config.get('DATABASE_URL', { infer: true }) ?? '',
-      ),
-    });
+    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(HeatWave)를 만든 뒤 toDatabaseConfig의 객체에 acquireTimeout 등을 넣어 맞춘다.
+    const url = config.get('DATABASE_URL', { infer: true });
+    super({ adapter: new PrismaMariaDb(url ? toDatabaseConfig(url) : '') });
   }
 
   // 앱이 닫힐 때(app.close) Nest가 부르는 종료 훅이다. 연결 풀은 스스로 닫히지 않아서 여기서 닫는다.

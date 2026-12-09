@@ -1,0 +1,85 @@
+# 서버 한 대에서 쓰는 배포용 구성이다. DB는 서버 밖의 관리형 MySQL이라 여기에 없다(로컬 개발용은 docker-compose.dev.yml).
+# 설정값은 이 파일과 같은 폴더의 .env에서 읽는다(이름은 .env.example). 명령은 저장소 루트에서 실행한다.
+#   docker compose -f apps/server/docker-compose.prod.yml up -d --build --wait
+# DB 구조 변경(마이그레이션)은 자동으로 실행하지 않는다. 필요할 때 새 서버를 올리기 전에 직접 실행한다.
+#   docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate
+name: gamza-prod
+
+# x-로 시작하는 칸은 Compose가 해석하지 않는다. &logging으로 이름을 붙여 두고 서비스마다 *logging으로 다시 쓴다.
+# 로그 파일은 기본 설정으로는 끝없이 커지므로 크기를 제한한다.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  # 밖에 열린 문은 nginx 하나다. api와 redis는 컨테이너끼리의 내부 네트워크에서만 보인다.
+  nginx:
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${HTTP_BIND:-80}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    logging: *logging
+    # 작은 init 프로세스를 앞에 두어 docker stop의 종료 신호가 Node에 전달되게 한다.
+    init: true
+    env_file: ${APP_ENV_FILE:-.env}
+    # 여기 적은 값은 env_file보다 우선한다.
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # slim 이미지에는 curl이 없어서 Node의 fetch를 쓴다. API 명세 주소라서 DB와 Redis는 보지 않는다(서버가 응답하는지만 본다).
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/v3/api-docs/all').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  migrate:
+    # profiles를 붙인 서비스는 up에 포함되지 않고 이름을 불러 run할 때만 만들어진다.
+    profiles: [migrate]
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+      target: migrate
+    env_file: ${APP_ENV_FILE:-.env}
+
+  redis:
+    image: redis:8.10.3
+    restart: unless-stopped
+    logging: *logging
+    # appendonly: 쓰기를 파일에 이어 적어 재시작해도 로그인 토큰이 남는다.
+    # 비밀번호는 docker inspect에 보인다. 서버에서 docker를 다루는 사람은 .env도 읽을 수 있어서 받아들인다.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?.env에 값을 채우세요}", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?.env에 값을 채우세요}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  redis-data:

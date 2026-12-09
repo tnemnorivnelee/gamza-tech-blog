@@ -8,6 +8,7 @@
 - `apps/web`: 프론트엔드 (예정). 지금은 `potato-club/GamzaTechBlog-front`에서 따로 운영합니다.
 - `docs/backend-plan.md`: 구현 계획과 결정 이유
 - `docs/infra-notes.md`: 코드에 드러나지 않는 인프라 사실(도메인, 서버, 팀원 합의)
+- `docs/infra-plan.md`: 배포 구성과 인프라 결정, 남은 일
 - `docs/porting-principle.md`: 이식(1차) 단계 동안만 쓰는 이식 원칙
 - `AGENTS.md`: 작업 규칙과 AI 도구용 지침 (`CLAUDE.md`는 이것을 불러옵니다)
 
@@ -31,6 +32,17 @@ yarn lint && yarn typecheck && yarn test && yarn build   # CI와 같은 검사
 docker compose -f apps/server/docker-compose.dev.yml up -d     # 띄우기 (데이터는 볼륨에 남음)
 docker compose -f apps/server/docker-compose.dev.yml down      # 끄기 (데이터 유지, -v를 붙이면 삭제)
 ```
+
+## 배포
+
+서버 한 대에서 `apps/server/docker-compose.prod.yml`로 nginx·api·redis를 띄우고, DB는 서버 밖의 관리형 MySQL을 씁니다. 설정값은 `apps/server/.env`에 둡니다. 아직 실제 서버에 배포하지 않았고 HTTPS 설정도 없습니다.
+
+```bash
+docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate   # DB 구조 변경(필요할 때, 서버를 올리기 전에)
+docker compose -f apps/server/docker-compose.prod.yml up -d --build --wait       # 서버 올리기
+```
+
+자세한 내용과 남은 일은 `docs/infra-plan.md`를 봅니다.
 
 ## 지켜야 할 것
 

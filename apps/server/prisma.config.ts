@@ -15,5 +15,9 @@ export default defineConfig({
   migrations: { path: 'prisma/migrations' },
   // 접속 주소는 스키마 파일이 아니라 여기에 둔다(Prisma 7). 주소가 없어도 클라이언트 생성(generate)은 된다(DB에 붙지 않는다).
   // 그래서 yarn install의 postinstall이 .env 없는 새 클론이나 CI에서도 통과한다. DB가 필요한 명령(db pull, migrate)은 주소가 없으면 Prisma가 멈춘다.
-  datasource: url ? { url } : undefined,
+  // 명령줄 도구는 서버와 따로 접속하고, 이 옵션이 없으면 암호화하지 않는다. 서버(prisma.service.ts)와 같게 "암호화하되 인증서는 확인하지 않음"으로 맞춘다.
+  // 서버가 ?옵션이 있는 주소를 거절하므로 ?로 이어 붙인다.
+  datasource: url
+    ? { url: `${url}?sslaccept=accept_invalid_certs` }
+    : undefined,
 });

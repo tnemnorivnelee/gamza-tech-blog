@@ -157,7 +157,7 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 
 - `.env.example`은 변수 **이름만** 두고, 실제 값은 레포에 두지 않는다. 옛 레포의 암호문 커밋 방식은 따르지 않는다.
 - `.gitignore`에 `*.sql`, `*.dump`, `*.sql.gz`, 덤프 보관 폴더를 넣는다(덤프에 개인정보가 있다).
-- 로컬 MySQL·Redis는 `apps/server/docker-compose.dev.yml`로 띄우고 Nest는 호스트에서 `yarn start:dev`로 실행한다. 이미지는 번호를 고정한다 [확정 2026-11-06]: `mysql:8.4.13`(운영을 MySQL 8.4로 정했다. 2026-11-10에 8.0.41에서 올렸다. 기존 백업은 8.0.41이고 8.4에 그대로 복원된다), `redis:8.10.3`(사용자가 고른 최신 안정 버전이고 옛 Redis 서버 버전은 확인되지 않았다). 포트는 `127.0.0.1`에만 열고, 데이터는 이름 붙인 볼륨에 남기고, 비밀번호는 `apps/server/.env`에서 받는다. 루트의 `yarn dev:local`은 Compose의 `up --wait`와 두 서비스의 healthcheck(MySQL은 앱 계정으로 `SELECT 1`, Redis는 인증한 `PING`)가 통과한 뒤에 `yarn dev`를 실행한다 [확정 2026-11-06]. 배포용 Compose는 인프라 단계에서 따로 만든다.
+- 로컬 MySQL·Redis는 `apps/server/docker-compose.dev.yml`로 띄우고 Nest는 호스트에서 `yarn start:dev`로 실행한다. 이미지는 번호를 고정한다 [확정 2026-11-06]: `mysql:8.4.13`(운영을 RDS MySQL 8.4로 정했을 때의 값이다. 2026-12-08에 운영 DB를 OCI HeatWave로 바꿨고, 그 버전을 확인한 뒤 맞춘다. 2026-11-10에 8.0.41에서 올렸다. 기존 백업은 8.0.41이고 8.4에 그대로 복원된다), `redis:8.10.3`(사용자가 고른 최신 안정 버전이고 옛 Redis 서버 버전은 확인되지 않았다). 포트는 `127.0.0.1`에만 열고, 데이터는 이름 붙인 볼륨에 남기고, 비밀번호는 `apps/server/.env`에서 받는다. 루트의 `yarn dev:local`은 Compose의 `up --wait`와 두 서비스의 healthcheck(MySQL은 앱 계정으로 `SELECT 1`, Redis는 인증한 `PING`)가 통과한 뒤에 `yarn dev`를 실행한다 [확정 2026-11-06]. 배포용 구성은 `apps/server/docker-compose.prod.yml`이다(`infra-plan.md`).
 - 이 컴퓨터에는 Docker가 없었는데 2026-11-06에 Docker Desktop을 설치했다(Docker 29.9.2, Compose v5.6.1, Mac arm64). Java는 이번에 다시 확인하지 않았다(앞서는 없었다).
 
 ## 11. 구현 순서
@@ -172,10 +172,10 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 - **M4** Prisma: 덤프 복원, `db pull`, 베이스라인, v7 검증, 시간대·ENUM 점검, 그리고 `UserRepository`의 Prisma 구현을 넣어 M2~M3와 연결 (복원은 끝났고 나머지는 M4-1~M4-3으로 나눈다. 상세는 `docs/m4-prisma-plan.md`)
 - **M5** 읽기 API 17개(공개 9, 로그인 7, 관리자 1): 목록, 피드, 상세, 인기, 검색, 태그, 내 정보·활동·좋아요·댓글, 공개 프로필, 소개. 상세는 `docs/m5-read-api-plan.md` (M5-1 글 목록 4개, M5-2 글 상세·인기·홈 피드·태그 4개, M5-3 사용자·소개 6개, M5-4 내 댓글·좋아요 3개, M5-5 읽기 캐시 12개, M5-6 서버 실행 확인은 구현함. M5 끝)
 - **M6** 쓰기 API 16개: 글 CRUD, 댓글, 좋아요, 소개, 프로필, 이미지 업로드, 관리자 승인, 회원 탈퇴, 그리고 쓰기 때 읽기 캐시 지우기. 상세는 `docs/m6-write-api-plan.md` (M6-1 캐시 지우기와 좋아요, M6-2 댓글·소개, M6-3 사용자, M6-4 이미지, M6-4b S3 어댑터, M6-5a GitHub 토큰 보관, M6-5b GitHub 호출, M6-5c-1 글 쓰기 기반, M6-5c-2 글 작성, M6-5c-3 글 수정·삭제, M6-6 회원 탈퇴, M6-6b 로그인 아바타 복사, M6-7 앱 전체 확인과 정리는 구현함. **M6 완료**)
-- **M7** 챗봇(Gemini)과 응답 캐시. 상세는 `docs/m7-chatbot-plan.md` (구현함. 진짜 Gemini는 새 키로 한 번 불러서 확인함)
+- **M7** 챗봇(Gemini)과 응답 캐시. 상세는 `docs/m7-chatbot-plan.md` (구현함. 진짜 Gemini는 새 키로 한 번 불러서 확인함. **M7 완료**)
 - **M8** 계약 전체 diff 통과 → 프론트 전환(별도 프론트 이슈·PR). 프론트에서 기억할 것은 15절
 
-**C. 인프라 단계 (이후 별도 논의)**: Dockerfile, 배포용 Compose, Nginx, HTTPS, 백업, CI/CD, 이미지 저장소 결정, 서버 확보
+**C. 인프라 단계**: ~~Dockerfile, 배포용 Compose, Nginx~~(구현함), HTTPS, 백업, CI/CD, 이미지 저장소 결정, 서버 확보. 결정과 남은 일은 `docs/infra-plan.md`
 
 읽기를 쓰기보다 먼저 두는 이유: 읽기 API는 덤프의 실제 데이터와 프론트 화면으로 바로 검증할 수 있고, 데이터를 망칠 위험이 없다.
 
@@ -193,7 +193,7 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 2. **Node 24.22.2 설치**: `fnm install 24.22.2` (레포 루트의 `.nvmrc`가 이 버전을 가리킨다. 지금 Node 22.21.1로는 의존성 설치가 막힌다)
 3. ~~Docker Desktop 설치~~ 완료(2026-11-06): M2의 로컬 Redis와 M4의 로컬 MySQL에 필요하고, M8의 계약 전체 검사에도 쓴다
 4. 새 GitHub OAuth 앱 생성 (M3 전)
-5. Gemini API 키 발급 (M7 전)
+5. ~~Gemini API 키 발급 (M7 전)~~ 완료
 6. ~~DB 덤프 수령~~ 완료(2026-11-09): 로컬 MySQL에 복원함(`github_tokens` 제외, `docs/m4-prisma-plan.md`)
 7. SSH 개인키를 `~/.ssh`로 옮기고 `chmod 600` (기존 할 일)
 8. AWS 콘솔에서 크레딧 잔액·만료일(2027-02-11), 계정 유형, 예산 알림 확인 (`docs/infra-notes.md`)
