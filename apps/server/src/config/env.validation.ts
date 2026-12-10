@@ -155,7 +155,7 @@ export class EnvironmentVariables {
   @Matches(/^[a-z]{2}(-[a-z]+)+-\d+$/)
   S3_REGION: string = 'ap-northeast-2';
 
-  // 진짜 AWS가 아닌 S3 호환 서버(로컬 S3Mock 등)의 주소. 비워 두면 진짜 AWS다. 있으면 주소에 버킷 이름이 경로로 들어간다.
+  // 진짜 AWS가 아닌 S3 호환 서버(운영의 OCI Object Storage, 로컬 S3Mock)의 주소. 비워 두면 진짜 AWS다. 있으면 주소에 버킷 이름이 경로로 들어간다.
   @IsOptional()
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsUrl({
@@ -164,6 +164,18 @@ export class EnvironmentVariables {
     protocols: ['http', 'https'],
   })
   S3_ENDPOINT?: string;
+
+  // 이미지의 공개 주소 앞부분(선택). 있으면 DB에 저장하는 이미지 주소를 "<이 값>/<키>"로 만든다.
+  // OCI Object Storage는 S3 호환 접속 주소(S3_ENDPOINT)로는 공개 읽기가 안 되고 https://objectstorage.<리전>.oraclecloud.com/n/<네임스페이스>/b/<버킷>/o 를 써야 한다.
+  // 비워 두면 진짜 AWS 주소나 <S3_ENDPOINT>/<버킷>이다.
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsUrl({
+    require_protocol: true,
+    require_tld: false,
+    protocols: ['http', 'https'],
+  })
+  S3_PUBLIC_URL?: string;
 
   // GitHub 액세스 토큰을 DB에 저장할 때 쓰는 암호화 키(AES-256-GCM). 운영에서는 필수다. 개발에서 비워 두면 서버는 뜨지만 로그인 때 토큰 저장이 실패한다
   // (로그에 경고만 남고 로그인은 성공한다). 값이 있으면 개발에서도 모양을 검사한다. 비밀이라서 검증 메시지에 값을 싣지 않는다.
