@@ -66,6 +66,11 @@ services:
       PORT: "3000"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      # DB 서버 인증서를 확인할 인증기관 묶음. 운영에서는 필수다(빠뜨리면 서버가 시작하지 않는다). 파일은 아래에서 연결한다.
+      DATABASE_SSL_CA_FILE: /certs/rds-ca.pem
+    volumes:
+      # RDS가 공개하는 인증기관 묶음(비밀 아님). 바꾸는 법은 certs/README.md. 파일이 없으면 Docker가 같은 이름의 폴더를 만들어서 서버가 시작할 때 멈춘다.
+      - ./certs/rds-global-bundle-2026-12-10.pem:/certs/rds-ca.pem:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -85,6 +90,11 @@ services:
       dockerfile: apps/server/Dockerfile
       target: migrate
     env_file: ${APP_ENV_FILE:-.env}
+    # 마이그레이션 도구도 같은 인증기관 묶음으로 DB 서버 인증서를 확인한다(api와 같은 파일, prisma.config.ts가 읽는다).
+    environment:
+      DATABASE_SSL_CA_FILE: /certs/rds-ca.pem
+    volumes:
+      - ./certs/rds-global-bundle-2026-12-10.pem:/certs/rds-ca.pem:ro
 
   redis:
     image: redis:8.10.3

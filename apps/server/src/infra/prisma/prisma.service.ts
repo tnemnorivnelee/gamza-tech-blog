@@ -1,13 +1,38 @@
+import { readFileSync } from 'node:fs';
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { PrismaClient } from './generated/client.js';
 
+// 인증기관 묶음(PEM) 파일을 읽는다. 없거나 폴더이거나 인증서가 아니면 서버가 시작할 때 바로 멈춘다(DB에 붙을 때 가서야 알게 되는 것보다 낫다).
+// Compose는 연결할 파일이 없으면 같은 이름의 폴더를 만들어서, 그 경우를 오류 메시지에 적어 둔다.
+function readCaFile(path: string): string {
+  let pem: string;
+  try {
+    pem = readFileSync(path, 'utf8');
+  } catch {
+    throw new Error(
+      `DATABASE_SSL_CA_FILE(${path})을 읽을 수 없습니다. 파일이 있는지 확인하세요(Compose는 없는 파일을 연결하면 같은 이름의 폴더를 만듭니다).`,
+    );
+  }
+  if (!pem.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(
+      `DATABASE_SSL_CA_FILE(${path})이 인증서(PEM) 모양이 아닙니다.`,
+    );
+  }
+  return pem;
+}
+
 // 접속 주소를 드라이버 설정 객체로 바꾼다. 주소 문자열로는 "암호화하되 인증서는 확인하지 않음"을 적을 수 없어서 객체가 필요하다.
 // 암호화 없이 접속하면 DB가 재시작한 뒤의 첫 로그인이 실패한다(MySQL 기본 인증 caching_sha2_password).
-// shortcut: 서버 인증서를 확인하지 않는다(DB는 사설망 안에만 있다). HeatWave의 CA 인증서를 구하면 ssl.ca를 넣고 확인을 켠다.
-export function toDatabaseConfig(databaseUrl: string) {
+// caFile이 있으면 그 인증기관 묶음으로 서버 인증서와 호스트 이름까지 확인한다(운영: RDS가 공개하는 묶음, 주소의 호스트는 RDS 엔드포인트여야 한다).
+// shortcut: caFile이 없으면 서버 인증서를 확인하지 않는다. 자체 서명 인증서를 쓰는 로컬 개발 DB가 이 경우다. 운영에서는 caFile이 필수라서(env.validation.ts) 이 경우가 없다.
+export function toDatabaseConfig(databaseUrl: string, caFile?: string) {
+  // try 밖에서 만든다. 아래 catch는 주소 오류를 알리는 용도라서, 파일 오류가 주소 오류로 둔갑하면 안 된다.
+  const ssl = caFile
+    ? { ca: readCaFile(caFile), rejectUnauthorized: true }
+    : { rejectUnauthorized: false };
   try {
     const url = new URL(databaseUrl);
     const database = decodeURIComponent(url.pathname.slice(1));
@@ -21,7 +46,7 @@ export function toDatabaseConfig(databaseUrl: string) {
       user: decodeURIComponent(url.username),
       password: decodeURIComponent(url.password),
       database,
-      ssl: { rejectUnauthorized: false },
+      ssl,
     };
   } catch {
     // 원래 오류를 붙이지 않는다. new URL의 오류 객체에는 비밀번호가 든 주소가 그대로 담긴다.
@@ -41,9 +66,12 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     // DATABASE_URL은 개발에서 비워 둘 수 있다. 빈 문자열을 넘기면 서버는 뜨고, 첫 쿼리에서 어댑터가 "연결 주소 형식" 오류로 막는다
     // (undefined를 그대로 넘기면 생성자가 알아보기 어려운 TypeError로 죽는다).
     // shortcut: 연결 풀 설정(대기 시간, 최대 연결 수)은 어댑터 기본값이다. 옛 서버는 HikariCP 기본값으로 연결 대기 10초, 유휴 10분, 최대 수명 약 28분을 뒀다.
-    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(HeatWave)를 만든 뒤 toDatabaseConfig의 객체에 acquireTimeout 등을 넣어 맞춘다.
+    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(RDS)에서 필요해지면 toDatabaseConfig의 객체에 acquireTimeout 등을 넣어 맞춘다.
     const url = config.get('DATABASE_URL', { infer: true });
-    super({ adapter: new PrismaMariaDb(url ? toDatabaseConfig(url) : '') });
+    const caFile = config.get('DATABASE_SSL_CA_FILE', { infer: true });
+    super({
+      adapter: new PrismaMariaDb(url ? toDatabaseConfig(url, caFile) : ''),
+    });
   }
 
   // 앱이 닫힐 때(app.close) Nest가 부르는 종료 훅이다. 연결 풀은 스스로 닫히지 않아서 여기서 닫는다.
