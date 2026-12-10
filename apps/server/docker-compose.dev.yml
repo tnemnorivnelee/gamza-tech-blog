@@ -9,7 +9,7 @@ name: gamza-dev
 
 services:
   mysql:
-    # 8.4는 운영 DB(AWS RDS MySQL 8.4)와 같은 계열로 정한 버전이다(docs/infra-plan.md).
+    # 운영 DB(HeatWave 26.10)와 버전이 다르다. 맞출지는 docs/infra-plan.md 5절에서 정한다.
     # 버전을 올리면 아래 볼륨이 제자리에서 업그레이드되어 되돌릴 수 없다. 기존 백업(8.0.41)은 8.4에 그대로 복원된다.
     image: mysql:8.4.13
     environment:

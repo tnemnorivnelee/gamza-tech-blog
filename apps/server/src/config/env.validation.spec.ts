@@ -11,11 +11,10 @@ const github = {
   // 토큰 암호화 키(32바이트). 시험용 가짜 값이고, 파일에 적지 않고 계산한다.
   GITHUB_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 'k').toString('base64'),
 };
-// 운영에서는 DB 주소와 DB 인증서 파일 경로도 필수다. 시험용 가짜 값이고, 비밀번호는 파일에 적지 않고 계산한다.
+// 운영에서는 DB 주소도 필수다. 시험용 가짜 값이고, 비밀번호는 파일에 적지 않고 계산한다.
 const DB_PASSWORD = Buffer.alloc(8, 'd').toString('hex');
 const database = {
   DATABASE_URL: `mysql://gamza:${DB_PASSWORD}@127.0.0.1:3306/gamza`,
-  DATABASE_SSL_CA_FILE: '/certs/rds-ca.pem',
 };
 // 운영에서는 이미지 저장소(S3) 버킷도 필수다. 자격 증명은 SDK가 직접 읽어서 여기 없다.
 const storage = { S3_BUCKET: 'gamza-dev-images' };
@@ -192,8 +191,8 @@ describe('validateEnv', () => {
       ).toBe('/certs/rds-ca.pem');
     });
 
-    // 빠뜨리면 서버 인증서를 확인하지 않고 접속하게 된다. 조용히 넘어가지 않고 부팅 때 막는다.
-    it('운영에서는 필수다. 없거나 비어 있으면 던진다', () => {
+    // 운영 DB(HeatWave)는 인증서를 확인하지 않고 암호화만 한다(인증서에 접속 주소가 없다). 운영에서도 없어도 된다.
+    it('운영에서도 비워 둘 수 있다', () => {
       const prod = {
         ...base,
         ...github,
@@ -203,14 +202,7 @@ describe('validateEnv', () => {
         NODE_ENV: 'production',
         COOKIE_DOMAIN: '.gamza.xyz',
       };
-      expect(validateEnv(prod).DATABASE_SSL_CA_FILE).toBe(
-        database.DATABASE_SSL_CA_FILE,
-      );
-      const { DATABASE_SSL_CA_FILE: _omit, ...withoutCa } = prod;
-      expect(() => validateEnv(withoutCa)).toThrow('DATABASE_SSL_CA_FILE');
-      expect(() =>
-        validateEnv({ ...withoutCa, DATABASE_SSL_CA_FILE: '' }),
-      ).toThrow('DATABASE_SSL_CA_FILE');
+      expect(validateEnv(prod).DATABASE_SSL_CA_FILE).toBeUndefined();
     });
   });
 
