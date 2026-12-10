@@ -1,25 +1,28 @@
 # 인프라 계획
 
-작성일 2026-12-09 · 상태: 컨테이너 구성은 구현됨. 서버와 DB는 아직 만들지 않았다 · 이슈 #88 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
+작성일 2026-12-09 · 갱신 2026-12-10 · 상태: AWS 서버 첫 배포와 HTTPS 적용 완료 · 이슈 #88, #90 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
 
 표시: **[확인함]** 직접 확인, **[추정]** 자료로 짐작함, **[미검증]** 아직 확인할 방법이 없음.
 
 ## 1. 한눈에 보기
 
-서버 한 대에서 Docker Compose로 nginx, api, redis를 돌리고, DB는 서버 밖의 관리형 MySQL을 쓴다.
+서버 한 대(AWS EC2)에서 Docker Compose로 nginx, api, redis, certbot을 돌리고, DB는 서버 밖의 관리형 MySQL(AWS RDS)을 쓴다.
 
 ```
-인터넷 → nginx(80) → api(3000) → redis
-                       └─ 암호화 ─→ MySQL HeatWave (사설망)
+인터넷 → nginx(80, 443) → api(3000) → redis
+          certbot(인증서)     ├─ 암호화 ─→ AWS RDS MySQL 8.4 (비공개 서브넷)
+                              └─ 이미지 ─→ AWS S3 (서울, 읽기 공개)
 ```
 
 프론트 비유: 이미지는 "빌드 결과물과 실행 환경을 한 덩어리로 묶은 것"이고, Compose는 그 덩어리 여러 개를 한 번에 띄우는 설정이다. 밖에서 들어오는 요청은 nginx만 받는다.
 
 ## 2. 결정한 것
 
-### I1. 배포처는 OCI(오사카), DB는 MySQL HeatWave Always Free (사용자 결정, 2026-12-08)
+### I1. 배포처는 OCI(오사카), DB는 MySQL HeatWave Always Free (사용자 결정, 2026-12-08) — 보류
 
-`m4-prisma-plan.md`의 D9(EC2와 RDS)와 D10(MySQL 8.4 고정)을 대신한다. 무료 한도로 계속 켜 둘 수 있고, 옛 서비스의 RDS처럼 DB 관리를 맡긴다. D10에서 8.4를 고른 근거는 모두 RDS의 지원 기간과 요금이었다.
+2026-12-10에 서버를 AWS에서 먼저 띄우기로 하면서(I5) 보류했다. OCI A1 서버가 만들어지면 서버를 OCI로 옮기는 후속 작업(5절 7번)에서 다시 쓴다. 아래는 그때를 위한 기록이다.
+
+`m4-prisma-plan.md`의 D9(EC2와 RDS)와 D10(MySQL 8.4 고정)을 대신하려던 결정이었다. 무료 한도로 계속 켜 둘 수 있고, 옛 서비스의 RDS처럼 DB 관리를 맡긴다.
 
 공식 문서로 확인한 것(2026-12-08):
 
@@ -27,8 +30,6 @@
 - 무료 HeatWave는 저장 공간 50GB(늘릴 수 없음), 자동 백업 1일치이고 사설 서브넷에만 만들 수 있다. 최신 버전으로 만들어지고 자동으로 올라간다.
 - HeatWave는 할당량(compartment quota)을 지원하지 않는다. 유료 사양을 실수로 만드는 것을 할당량으로 막을 수 없다.
 - 참고: [Always Free 자원](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [무료 DB 만들기](https://docs.oracle.com/en-us/iaas/mysql-database/doc/creating-always-free-db-system.html), [알려진 문제](https://docs.oracle.com/en-us/iaas/mysql-database/doc/known-issues.html)
-
-용량: 2026-12-08 개발 DB의 `gamza` 폴더는 11MB라서 50GB에는 여유가 크다. 이미지 파일은 DB에 들어가지 않는다.
 
 ### I2. 바탕 이미지는 `node:24.22.2-slim` (사용자 선택, 2026-12-08)
 
@@ -40,13 +41,13 @@
 
 ### I4. DB 접속은 암호화하고, 인증서는 확인하지 않는다 (사용자 결정, 2026-12-09)
 
-**문제 [확인함]**: 암호화하지 않고 접속하면 DB가 재시작한 직후의 첫 로그인이 실패한다. MySQL의 기본 인증(`caching_sha2_password`)이 성공한 로그인을 기억해 두는데, 재시작하면 그 기억이 비고, 암호화 없는 접속은 비밀번호를 보낼 방법이 없다. `mysql:26.10.0` 컨테이너에서 API가 약 20초 뒤 500을 냈다. HeatWave는 버전을 자동으로 올리므로 재시작은 일어난다.
+**문제 [확인함]**: 암호화하지 않고 접속하면 DB가 재시작한 직후의 첫 로그인이 실패한다. MySQL의 기본 인증(`caching_sha2_password`)이 성공한 로그인을 기억해 두는데, 재시작하면 그 기억이 비고, 암호화 없는 접속은 비밀번호를 보낼 방법이 없다. `mysql:26.10.0` 컨테이너에서 API가 약 20초 뒤 500을 냈다. 관리형 DB(RDS, HeatWave)는 점검과 버전 업그레이드로 재시작이 일어난다.
 
 비교한 안:
 
 1. **암호화, 인증서 확인 없음 (선택).** 로그인 문제가 없고 오가는 내용이 암호화된다. 상대가 진짜 DB인지는 확인하지 않는다. DB가 사설망에만 있어 받아들인다.
 2. 주소에 `allowPublicKeyRetrieval=true`만 추가. 코드는 그대로지만 로그인 뒤의 내용이 암호화되지 않고, 비밀번호를 잠그는 공개 키를 확인 없이 받는다.
-3. 암호화와 인증서 확인. 가장 안전하지만 HeatWave를 만들기 전에는 끝낼 수 없고, 기본 인증서의 CA 파일을 받는 방법을 문서에서 찾지 못했다. **후속 작업으로 둔다(5절 1번).**
+3. 암호화와 인증서 확인. 가장 안전하다. HeatWave는 CA 파일을 받는 방법을 문서에서 찾지 못했지만, RDS는 `global-bundle.pem`을 공개한다([문서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ConnectToInstanceSSL.CLI.html), 2026-12-10). **후속 작업으로 둔다(5절 1번).**
 
 옛 서버의 접속 주소는 암호화되어 있어 옵션을 알 수 없다. 옵션이 없었다면 Java 드라이버의 기본값은 "서버가 지원하면 암호화, 인증서 확인 없음"이다 **[추정]**.
 
@@ -55,14 +56,52 @@
 - 서버: `prisma.service.ts`의 `toDatabaseConfig`가 주소를 설정 객체로 바꾼다. 드라이버는 주소 문자열로 "암호화하되 확인 안 함"을 받지 못한다(`ssl={...}`를 적으면 암호화가 꺼진다). 주소의 `?옵션`은 거절하고, 해석에 실패한 오류에는 주소를 담지 않는다.
 - Prisma 명령줄 도구(마이그레이션): 기본이 암호화 없음이었다. `prisma.config.ts`가 `sslaccept=accept_invalid_certs`를 붙인다.
 
+### I5. 서버는 AWS에서 먼저 띄우고, OCI 이전은 후속으로 둔다 (사용자 결정, 2026-12-10)
+
+- **이유**: OCI A1 서버는 자리가 없어서 만들지 못하고 있다(자동 재시도가 약 12시간째 실패, `Out of capacity`). 서버를 미루지 않으려고 AWS를 먼저 쓴다. AWS 크레딧(2027-02-11까지, `infra-notes.md`)은 쓰지 않으면 사라진다.
+- **DB는 RDS MySQL 8.4**: HeatWave는 사설 서브넷에만 만들 수 있어서 AWS 서버가 접속할 수 없다. 비교한 안은 RDS(선택, 지금 Compose 구성 그대로), 같은 서버에 MySQL 컨테이너(백업을 직접 챙겨야 하고 데이터가 서버 디스크 한 곳에 있다), AWS 서버에서 OCI HeatWave에 접속(VPN이나 중계 서버가 필요하고 가장 무겁다)이었다. D9(EC2 + RDS), D10(8.4)과 같은 결론이다.
+- **이미지 저장소는 S3 새 버킷(서울)**: 서버 코드에 S3 어댑터가 이미 있고, 서버의 역할로 접근하면 키를 파일에 두지 않아도 된다. 비교한 안은 OCI Object Storage(AWS 서버에서 다른 클라우드의 키가 필요), 서버 디스크(코드가 없고 백업이 필요)였다. 이미지 주소가 DB와 글 본문, 사용자 GitHub 저장소(자동 커밋)에 퍼져 있어서 주소 형태는 옛 방식(S3 직접 주소, 공개 읽기)을 유지한다. 나중에 CloudFront를 앞에 붙여도 옛 주소는 버킷을 공개로 두면 계속 동작한다 **[추정]**.
+- **이 AWS 계정은 무료 플랜이다 [확인함]**: RDS 자동 백업 7일이 "free tier 상한 초과"로 거부되어 알게 됐다. 무료 플랜은 최대 6개월 또는 크레딧을 다 쓸 때까지이고, 그 뒤에 업그레이드하지 않으면 계정과 내용이 삭제된다고 한다 **[미검증: 검색 결과이고 공식 문서를 직접 확인하지 못했다]**. S3의 이미지가 그때 사라질 수 있어서 5절 8번에서 정한다.
+
+### I6. AWS 구성 (사용자 결정, 2026-12-10)
+
+- **리전은 서울(`ap-northeast-2`)**: 사용자와 가장 가깝다.
+- **서버**: EC2 `t4g.small`(ARM, 2 vCPU, 2GiB, 서울 시간당 $0.0208 [확인함: 콘솔 표시], 무료 플랜에서 선택 가능 표시가 있었다), Ubuntu 24.04, 디스크 30GiB(`gp3`), 스왑 2GB. ARM이라 나중에 OCI A1(ARM)로 옮길 때 이미지를 그대로 쓴다. 2GB에서 이미지 빌드가 끝나는 것을 확인했다(4절).
+- **DB**: RDS MySQL 8.4 `db.t4g.micro`, 단일 AZ, `gp3` 20GiB(자동 확장 끔), 저장 공간 암호화(만들 때만 켤 수 있다), 삭제 보호, 세부 버전 자동 업그레이드, 자동 백업 **1일**(무료 플랜이 7일을 거부했다). 파라미터 그룹으로 암호화 접속을 강제한다(`require_secure_transport=1`). 마스터 비밀번호는 AWS Secrets Manager가 관리하고 7일마다 바뀐다 **[추정]**. 서버는 마스터 계정이 아니라 `gamza_app` 계정(DB `gamza`에만 모든 권한)을 쓰므로 `.env`의 `DATABASE_URL`은 비밀번호가 바뀔 일이 없다.
+- **네트워크**: 새 VPC. 공개 서브넷 1개(서버)와 비공개 서브넷 2개(RDS의 서브넷 그룹은 서로 다른 가용 영역 2곳이 필요하다). **NAT 게이트웨이는 만들지 않는다**(시간당 요금이 붙고 이 구성에는 필요 없다). VPC·서브넷·보안 그룹은 무료이고 공개 IPv4 주소는 개당 시간당 $0.005다([가격표](https://aws.amazon.com/vpc/pricing/)). 보안 그룹은 `gamza-web`(22번은 내 IP만, 80·443은 모두에게)과 `gamza-db`(3306은 `gamza-web`에서만)다.
+- **접속**: SSH 키(ED25519)와 탄력적 IP 1개.
+- **S3**: 새 버킷(서울), 객체 소유권은 "ACL 비활성화"(서버가 ACL을 보내지 않는다), 읽기 공개는 버킷 정책으로 `GetObject`만 허용(목록 조회는 막힘). 이 버킷에는 이미지만 두고 DB 백업은 별도 비공개 버킷에 둔다.
+- **서버 권한**: IAM 역할로 S3 올리기·읽기·지우기만 허용한다. 서버 코드가 쓰는 S3 명령은 올리기, 지우기, 복사(복사에는 읽기가 필요하다)뿐이다. 인스턴스 메타데이터는 V2만 허용하고 **응답 홉 제한을 2로** 둔다. 컨테이너 안의 SDK가 역할 열쇠를 받으려면 필요하다([문서](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-IMDS-new-instances.html)).
+- **비밀값**: 서버의 `apps/server/.env`(권한 600). 값은 채팅이나 저장소에 두지 않고, 무작위 값은 서버에서 `openssl rand`로 만든다. JWT 비밀과 DB 비밀번호는 옛 값을 쓰지 않는다. 서버가 망가지면 `.env`도 사라지므로 사본은 비밀번호 관리자에 따로 둔다(특히 DB에 저장되는 GitHub 토큰을 푸는 `GITHUB_TOKEN_ENCRYPTION_KEY`).
+
+### I7. HTTPS는 nginx + Let's Encrypt, 도메인은 `api.gamza.xyz` (사용자 결정, 2026-12-10)
+
+로그인 쿠키가 `Secure`라서 HTTPS 없이는 브라우저 로그인이 되지 않는다. 프론트(`blog.gamza.xyz`)와 같은 `gamza.xyz` 아래라서 쿠키가 같은 사이트로 취급된다.
+
+비교한 안:
+
+1. **certbot 컨테이너를 Compose에 추가 (선택).** 설정이 모두 저장소에 있어서 OCI로 옮길 때도 같은 구성이다. 처음 한 번만 직접 받는 절차가 필요하다.
+2. 서버에 certbot을 직접 설치. 코드는 적지만 서버 설정이 저장소 밖에 남아 서버를 옮길 때 다시 손으로 해야 한다.
+3. nginx와 certbot을 합친 외부 이미지. 설정이 가장 짧지만 개인이 만든 이미지를 서버에서 돌리게 된다.
+- 제외한 안: AWS ALB + ACM(로드 밸런서가 시간당 요금이고 OCI로 옮기면 쓰지 못한다), Caddy(리버스 프록시는 nginx로 정했다).
+
+구조와 이유:
+
+- certbot 컨테이너가 12시간마다 `certbot renew`를 돌려, 만료가 30일 안으로 들어온 인증서만 새로 받는다. nginx 컨테이너는 6시간마다 `nginx -s reload`를 해서 갈아 끼운 인증서를 읽는다(certbot이 nginx에 신호를 보낼 수 없고, Docker 소켓은 컨테이너에 주지 않는다).
+- **첫 발급을 두 단계로 나눈다.** `nginx.conf`(HTTPS)는 인증서 파일이 없으면 시작하지 못한다 [확인함: 로컬 시험]. 그래서 처음에는 80번만 쓰는 `nginx.bootstrap.conf`로 켜고, 인증서를 받은 뒤 `nginx.conf`로 바꾼다. 임시 인증서를 같은 경로에 만들어 두는 방식은 certbot이 그 경로를 자기 것으로 받아들이지 않아서 지우는 단계가 따로 필요해 쓰지 않았다.
+- 도메인 주인 확인은 HTTP-01 방식이라 80번이 인터넷에 열려 있어야 한다. 80번의 확인 경로(`/.well-known/acme-challenge/`)는 https로 보내지 않고 그대로 답한다.
+- 인증서를 받을 때 이메일을 넣지 않는다(`--register-unsafely-without-email`). 사용자의 이메일을 저장소와 외부 서비스에 쓰지 않으려는 것이고, 그래서 갱신 실패 알림 메일은 오지 않는다(6절).
+- 하지 않은 것: HSTS와 OCSP 스테이플링 같은 추가 설정. 옛 서비스에 없었고 HSTS는 잘못되면 되돌리기 어렵다.
+
 ## 3. 만든 것
 
 - 루트 `.dockerignore`: 허용 목록 방식. `.env`와 덤프가 이미지에 들어가지 않게 한다.
 - `apps/server/Dockerfile`: `build`(설치와 컴파일), `migrate`(Prisma 도구), `runtime`(실행에 필요한 것만, 기본).
-- `apps/server/docker-compose.prod.yml`: nginx, api, redis, 그리고 부를 때만 만드는 migrate. 밖에 여는 포트는 nginx뿐이다.
-- `apps/server/nginx.conf`: api로 넘겨준다. 요청 크기 안전선은 10MB다(파일 하나 3MB 규칙은 서버 코드가 지킨다).
+- `apps/server/docker-compose.prod.yml`: nginx, api, redis, certbot, 그리고 부를 때만 만드는 migrate. 밖에 여는 포트는 nginx의 80과 443뿐이다.
+- `apps/server/nginx.conf`: HTTPS 설정. 80번은 확인 경로와 https 이동만 하고, 443번이 api로 넘겨준다. 요청 크기 안전선은 10MB다(파일 하나 3MB 규칙은 서버 코드가 지킨다).
+- `apps/server/nginx.bootstrap.conf`: 인증서를 처음 받을 때만 쓰는 설정(80번만).
 
-설정값은 `apps/server/.env`에 둔다(이름은 `.env.example`). 명령은 저장소 루트에서 실행한다.
+설정값은 `apps/server/.env`에 둔다(이름은 `.env.example`). 서버는 운영 모드(`NODE_ENV=production`)로 켜지므로 아래 값이 모두 올바른 모양으로 채워져 있어야 시작한다(비어 있으면 시작할 때 검증에서 멈춘다): `DATABASE_URL`, `JWT_SECRET`, `GITHUB_TOKEN_ENCRYPTION_KEY`, `REDIS_PASSWORD`, `COOKIE_DOMAIN`, `GITHUB_REDIRECT_URI`, `S3_BUCKET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`. 명령은 저장소 루트에서 실행한다.
 
 ```bash
 # 1) 새 코드에 마이그레이션이 있으면 먼저 적용한다
@@ -77,7 +116,46 @@ docker compose -f apps/server/docker-compose.prod.yml up -d --build --wait
 docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate migrate resolve --applied 0_init
 ```
 
-## 4. 확인한 것 [확인함: 개인 컴퓨터(arm64)의 Docker, 시험용 `mysql:26.10.0`]
+### HTTPS 인증서 첫 발급 (서버에서 처음 한 번)
+
+먼저 `api.gamza.xyz`의 DNS A 레코드가 서버의 탄력적 IP를 가리키고, 보안 그룹 `gamza-web`에 80과 443이 열려 있어야 한다. 아래는 모두 고칠 곳 없이 그대로 붙여 넣는다. 도메인 주인 확인 횟수에 제한이 있어서, 진짜 인증서를 받기 전에 시험용 서버(staging)로 먼저 확인한다.
+
+```bash
+cd ~/gamza-tech-blog
+DC="docker compose -f apps/server/docker-compose.prod.yml"
+
+# 1) 인증서 없이 켠다(80번만, API는 계속 HTTP로 응답한다)
+NGINX_CONF=nginx.bootstrap.conf $DC up -d
+
+# 2) 시험용 인증서를 받는다. "Successfully received certificate."가 나오면 성공이다
+$DC run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot -d api.gamza.xyz \
+  --staging --register-unsafely-without-email --agree-tos --non-interactive
+
+# 3) 시험용 인증서를 지우고 진짜 인증서를 받는다(같은 이름이라 먼저 지워야 한다)
+$DC run --rm --entrypoint certbot certbot delete --cert-name api.gamza.xyz --non-interactive
+$DC run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot -d api.gamza.xyz \
+  --register-unsafely-without-email --agree-tos --non-interactive
+
+# 4) HTTPS 설정으로 바꾼다(NGINX_CONF를 붙이지 않는다)
+$DC up -d
+```
+
+확인은 내 컴퓨터에서 한다. 첫 줄은 `HTTP/1.1 200 OK`, 둘째 줄은 `301`과 `https://api.gamza.xyz/...` 주소가 나와야 한다.
+
+```bash
+curl -sI https://api.gamza.xyz/v3/api-docs/all | head -1
+curl -sI http://api.gamza.xyz/v3/api-docs/all | grep -i -E "^HTTP|^location"
+```
+
+갱신이 되는지는 서버에서 시험한다(`Congratulations, all simulated renewals succeeded`가 나와야 한다).
+
+```bash
+$DC run --rm --entrypoint certbot certbot renew --dry-run
+```
+
+## 4. 확인한 것
+
+**개인 컴퓨터(arm64)의 Docker, 시험용 `mysql:26.10.0` (2026-12-09)**
 
 - 실행 이미지 594MB, `node` 계정으로 실행, `.env`·덤프·키 파일과 개발 도구 없음. 마이그레이션 이미지 1.22GB.
 - DB가 암호화 접속만 허용하는 상태(`require_secure_transport=ON`)에서 빈 DB에 마이그레이션 2개 적용, `/v3/api-docs/all`·`/api/v1/tags`·`/api/v1/posts`가 nginx를 거쳐 200, DB에 보이는 api의 연결은 모두 `SSL/TLS`.
@@ -85,32 +163,91 @@ docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate m
 - 5MB 업로드는 서버 코드까지 도달하고(로그인 없이 403 `J004`), 11MB는 nginx가 413으로 막는다.
 - api 컨테이너만 새로 만들어도 nginx가 새 주소를 찾아 200이다.
 
+**AWS 서버 첫 배포 (2026-12-10, 사용자가 서버에서 실행한 결과)**
+
+- nginx, api, redis 컨테이너가 모두 `Healthy`다. 서버 안에서 `/api/v1/tags`가 200이어서(DB 표를 읽어야 나오는 응답) RDS 접속과 마이그레이션이 된 것을 알 수 있다.
+- 밖에서 `http://탄력적IP/v3/api-docs/all`이 JSON으로 열린다.
+- 메모리 2GB 서버에서 이미지 빌드가 끝난다(api 이미지 36.5초). 빌드 중 스왑 사용량은 보지 않았다.
+
+**AWS 서버에서 HTTPS 첫 발급 절차 (2026-12-10, 사용자가 서버에서 실행한 결과)**
+
+- 3절의 절차대로 시험용(staging) 인증서 발급, 진짜 인증서 발급, HTTPS 설정으로 전환까지 성공했다.
+- 밖에서 `https://api.gamza.xyz/v3/api-docs/all`이 200이고, `http://`로 부르면 `https://`로 301 이동한다.
+- `certbot renew --dry-run`(갱신 흉내)이 성공했다. 진짜 갱신은 만료 30일 전쯤에 처음 일어난다.
+
+**HTTPS 구성 로컬 시험 (2026-12-10, 개인 컴퓨터, api 자리에 가짜 서버를 둠)**
+
+- 인증서 없음 + `nginx.bootstrap.conf`: 80번이 api로 넘겨 200, 확인 경로의 파일이 그대로 나오고, certbot 서비스는 조용히 대기한다. `run --entrypoint certbot`이 동작한다(`certbot/certbot:v5.11.0`, arm64·amd64 이미지가 있다).
+- 인증서 없음 + `nginx.conf`: nginx가 `cannot load certificate`로 시작하지 못한다(예상한 동작이라 첫 발급을 두 단계로 나눴다).
+- 자체 서명 인증서(certbot과 같은 `archive`·`live` 링크 구조): `nginx -t` 통과, 80번 일반 경로는 301, 확인 경로는 그대로, 443번에서 api 200, 5MB 업로드는 api까지 도달하고 11MB는 nginx가 413이다.
+- 인증서를 갈아 끼운 뒤: 수동 reload 없이 새 인증서가 나온다(반복 간격만 2초로 줄인 같은 명령으로 시험).
+
 ## 5. 남은 일
 
-1. **DB 인증서 확인(I4의 3번)**: HeatWave의 CA 인증서를 구할 방법을 찾는다. 구하면 `toDatabaseConfig`의 `ssl`에 `ca`를 넣고 `rejectUnauthorized`를 켜고, `prisma.config.ts`도 같은 인증서를 확인하게 바꾼다. 인증서가 바뀔 때 접속이 끊기지 않게 하는 방법도 함께 정한다.
-2. 이미지 저장소를 정한다(OCI Object Storage 또는 새 S3). 옛 버킷은 없어질 예정이라 복사해 둔 이미지를 옮기고, DB의 이미지 주소와 프론트 설정을 바꾼다.
-3. HTTPS. 로그인 쿠키가 `Secure`라서 HTTPS 없이는 브라우저 로그인이 되지 않는다.
-4. CI/CD. 지금 CI는 이미지를 빌드하지 않고, 이미지는 서버에서 직접 빌드한다.
-5. 서버 밖 백업(DB 자동 백업은 1일치뿐이다).
-6. 데이터를 HeatWave로 옮긴다.
-7. HeatWave 버전을 확인한 뒤 CI와 로컬 Compose의 MySQL 버전을 맞춘다. 로컬 볼륨은 한 번 올리면 되돌릴 수 없으므로 먼저 저장소 밖에 덤프를 만든다.
-8. DB 연결 풀 설정(대기 시간, 최대 연결 수)을 정한다.
+1. **DB 인증서 확인(I4의 3번)**: RDS가 공개하는 `global-bundle.pem`을 `toDatabaseConfig`의 `ssl.ca`에 넣고 `rejectUnauthorized`를 켠다. `prisma.config.ts`도 같은 인증서를 확인하게 바꾼다. 인증서 파일을 이미지에 넣는 방법과 개발 DB(자체 서명)에서 끄는 방법을 함께 정한다.
+2. **이미지**: 복사해 둔 이미지(150/151장)를 새 S3 버킷에 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
+3. **공개 전에 임시 값 교체**: 서버 `.env`의 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`가 지금 임시 값(`todo`)이다. 운영용 GitHub OAuth 앱(콜백 `https://api.gamza.xyz/login/oauth2/code/github`)을 만들고 진짜 값으로 바꾼다.
+4. **데이터 이전**: 개발 DB의 복원본을 RDS로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
+5. **CI/CD**: 지금 CI는 이미지를 빌드하지 않고 이미지는 서버에서 직접 빌드한다. 옛 서비스는 같은 서버의 Jenkins가 빌드했는데 2GB 서버에는 부담이라, GitHub Actions로 빌드해 레지스트리(GHCR)에 올리고 서버는 받기만 하는 방식을 권한다 **[추정]**.
+6. **서버 밖 백업**: RDS 자동 백업이 1일치뿐이라 정기 덤프를 별도 비공개 S3 버킷에 둔다(개인정보가 들어 있어 암호화).
+7. **서버를 OCI로 옮기기(후속, 사용자 결정)**: A1이 만들어지면 시작한다. 정할 것은 DB를 RDS에서 HeatWave로 옮길지(I1), 이미지를 S3에 그대로 둘지, DNS 전환 순서, 인증서(볼륨을 복사하지 않고 새 서버에서 3절의 첫 발급 절차를 다시 한다)다.
+8. **무료 플랜과 크레딧이 끝나는 때(2027-02-11) 처리**: 그 전에 OCI로 옮길지, AWS를 유료로 올려 유지할지(서버와 DB 한 달 약 $30 [추정]), 종료할지 정한다. 업그레이드하지 않으면 S3의 이미지와 RDS가 삭제될 수 있다(I5).
+9. **DB 연결 풀**: 옛 서버는 최대 30개(Hikari 기본값, 환경변수로 바뀔 수 있다)였고 지금은 드라이버 기본값 10개다. `db.t4g.micro`의 최대 연결 수는 확인하지 못했다.
+10. **모니터링**: 옛 서비스에는 같은 서버에 Prometheus와 Grafana가 있었다(8절). `backend-plan.md` 12절에서 "로그·모니터링 스택은 하지 않는다"고 정했고, 서버가 뜬 뒤 메모리 여유를 보고 다시 정한다.
+11. **MySQL 세부 버전**: RDS 8.4는 CI와 개발 DB(8.4.13)와 같은 계열이다. RDS의 세부 버전을 확인해 크게 다르면 CI를 맞춘다. 로컬 볼륨은 한 번 올리면 되돌릴 수 없으므로 올리기 전에 저장소 밖에 덤프를 만든다.
 
 ## 6. 알고 있는 한계 [미검증 포함]
 
-- HeatWave 실물에는 아직 접속해 보지 않았다.
+- 서버의 DB 접속이 암호화로 강제되는지 확인하지 못했다. 파라미터 그룹 `mysql8.4` 계열이 RDS에 붙어 있어야 하고, 서버에서 `SHOW VARIABLES LIKE 'require_secure_transport'`가 `ON`이어야 한다 [미검증].
+- 인증서 갱신이 실패해도 알려 주는 곳이 없다. 만료 전(약 60일마다)에 `certbot renew --dry-run`이나 인증서 만료일을 직접 본다.
 - 서버가 종료 신호를 받으면 처리 중인 요청과 응답 뒤의 작업(GitHub 커밋 등)이 끊길 수 있다(`enableShutdownHooks` 없음).
 - 10MB를 넘는 업로드는 서버의 JSON 오류가 아니라 nginx의 HTML 413이 나간다.
 - api의 생존 확인은 DB와 Redis를 보지 않는다.
 - Redis 데이터(로그인 토큰)가 재시작 뒤에 남는지는 확인하지 않았다.
+- 서버 `.env`의 값은 서버에만 있다.
 
-## 7. 사용자가 할 일 (OCI)
+## 7. 서버 만드는 순서 (AWS, 사용자가 직접)
 
-계정 업그레이드가 끝난 뒤에 이 순서로 한다. 결제 버튼과 자원 생성은 사용자가 직접 한다.
+결제와 자원 생성은 사용자가 직접 한다. 비밀번호와 키는 채팅에 보내지 않는다. 콘솔 글자는 바뀔 수 있다. 아래 순서로 만들었고, 겪은 문제는 해결책과 함께 적었다.
 
-1. 예산 알림을 만든다(알림일 뿐 지출을 막지 않는다).
-2. 서버(A1) 할당량을 설정한다.
-3. A1 서버를 만든다.
-4. HeatWave를 만든다. **만들기 버튼을 누르기 전에** Always Free가 보이는지, 버전을 고를 수 있는지 확인한다. 사설 서브넷에 만든다.
-5. DB 포트(3306)는 공개 서브넷에서만 허용한다.
-6. 다음 날 비용 분석(Cost Analysis)에서 청구가 없는지 본다.
+1. **시작**: 리전을 서울로 맞추고 예산 알림(AWS Budgets)을 만든다.
+2. **VPC**: "VPC 등"으로 만든다. 이름 접두사 `gamza`, `10.0.0.0/16`, 가용 영역 2개, 공개 서브넷 1개, 비공개 서브넷 2개, **NAT 게이트웨이 없음**, VPC 엔드포인트 없음, DNS 호스트 이름과 확인 켬. 비공개 서브넷의 라우팅 테이블에는 `local`뿐이어야 한다.
+3. **보안 그룹 2개**: `gamza-web`(인바운드 22 내 IP, 80·443 `0.0.0.0/0`)과 `gamza-db`(인바운드 3306, 소스는 IP가 아니라 보안 그룹 `gamza-web`). 새 보안 그룹은 인바운드가 비어 있어서 직접 넣어야 한다. 아웃바운드는 `모든 트래픽 0.0.0.0/0`이 있어야 한다. 없으면 서버가 밖으로 나가지 못해 `apt`와 `docker pull`이 시간 초과된다 **[확인함: 겪음]**.
+4. **S3 버킷**: 새 이름(옛 버킷 이름은 쓰지 않는다), 서울, 객체 소유권 "ACL 비활성화", "모든 퍼블릭 액세스 차단"을 먼저 해제한 뒤 버킷 정책으로 `GetObject`만 공개한다. 정책 편집기에 "invalid Json"이 나오면 편집기를 `Cmd+A`로 비우고 한 줄 JSON을 붙여 넣는다(끝에 쉼표나 괄호가 더 붙지 않게).
+
+   ```json
+   {"Version":"2012-10-17","Statement":[{"Sid":"PublicReadImages","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::<버킷이름>/*"}]}
+   ```
+
+5. **IAM 역할**: EC2용, 이름 `gamza-ec2-role`. 인라인 정책으로 같은 버킷의 `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`만 허용한다. 서버에서 403이 나면 `s3:ListBucket` 필요 여부를 본다 [미검증].
+6. **RDS**
+   - 먼저 **파라미터 그룹**: 엔진 종류 MySQL Community, 패밀리 **`mysql8.4`**(`aurora-`로 시작하는 것은 다른 종류의 DB라서 이 파라미터가 없다 **[확인함: 겪음]**), 이름 `gamza-mysql84`. 상세 화면에서 `require_secure_transport`를 검색해 `1`로 저장한다(재부팅 없이 적용). 화면에서 못 찾으면 CloudShell에서 `aws rds modify-db-parameter-group`으로 바꾼다.
+   - **DB 서브넷 그룹**을 만들고 비공개 서브넷 2개를 넣는다. 만들기 화면에서 VPC가 안 보이면 이것이 없어서일 수 있다.
+   - **데이터베이스 만들기**: MySQL(Aurora가 아님) 8.4의 가장 새 세부 버전, 식별자 `gamza-db`, 마스터 사용자 `gamza_admin`, 자격 증명은 AWS Secrets Manager에서 관리, `db.t4g.micro`, `gp3` 20GiB(자동 확장 끔), 퍼블릭 액세스 **아니요**, 보안 그룹은 `gamza-db`만(미리 체크된 `default`는 푼다), 초기 DB 이름 `gamza`, 파라미터 그룹 `gamza-mysql84`, 자동 백업 **1일**, 암호화 켬, 삭제 방지 켬. 만들기 전에 월 예상 요금과 프리 티어 표시를 본다.
+7. **EC2**: Ubuntu Server 24.04 LTS, **아키텍처를 Arm으로 바꾼다**(기본값이 x86이라 `t4g`가 선택되지 않는다), `t4g.small`, 키 페어 새로 만들기(ED25519, `.pem`을 `~/.ssh`로 옮기고 `chmod 400`), 공개 서브넷, 퍼블릭 IP 자동 할당 비활성화, 보안 그룹은 `gamza-web`만(`default`는 푼다), 디스크 30GiB `gp3`, IAM 인스턴스 프로파일 `gamza-ec2-role`, 메타데이터 V2만, **응답 홉 제한 2**. 만든 뒤 탄력적 IP를 할당해 이 서버에 연결한다. SSH가 응답 없이 멈추면 보안 그룹과 22번 규칙의 IP가 지금 내 IP와 같은지 먼저 본다.
+8. **서버 안에서**(SSH 접속 후)
+   - 업데이트와 스왑 2GB: `sudo apt update && sudo apt -y upgrade`, `sudo fallocate -l 2G /swapfile`, `chmod 600`, `mkswap`, `swapon`, `/etc/fstab`에 한 줄 추가.
+   - Docker 설치: [공식 문서의 Ubuntu apt 방법](https://docs.docker.com/engine/install/ubuntu/)을 그대로 따르고, `sudo usermod -aG docker $USER` 후 다시 접속한다.
+   - 코드 받기: `git clone https://github.com/tnemnorivnelee/gamza-tech-blog.git` 후 `apps/server/.env.example`을 `.env`로 복사하고 `chmod 600`.
+   - `.env` 채우기: 3절의 운영 필수 10개. 무작위 값은 서버에서 만든다(`JWT_SECRET`은 `openssl rand -base64 48`, `GITHUB_TOKEN_ENCRYPTION_KEY`는 `openssl rand -base64 32`, `REDIS_PASSWORD`와 앱 DB 비밀번호는 `openssl rand -hex 24`로 영문·숫자만 나오게 해서 `DATABASE_URL`에 그대로 넣는다). 첫 확인 때 GitHub 로그인 값 두 개와 Gemini 키는 임시 값(`todo`)이어도 시작은 되지만 공개 전에 교체한다(5절 3번). **`DATABASE_URL`이 비어 있으면 서버가 시작하지 않는다.**
+   - 앱 DB 계정 만들기: Secrets Manager에서 `rds!db-`로 시작하는 비밀의 값을 꺼내 마스터 비밀번호로 쓴다. `docker run --rm -it mysql:8.4 mysql -h <RDS 엔드포인트> -u gamza_admin -p --ssl-mode=REQUIRED`로 접속해 `CREATE USER 'gamza_app'@'%' IDENTIFIED BY '<앱 비밀번호>'; GRANT ALL PRIVILEGES ON gamza.* TO 'gamza_app'@'%';`를 실행한다. `<...>` 자리 표시는 글자 그대로 입력하면 안 된다(입력창에서 한글이 사라지고 `__`만 남아 약한 비밀번호가 만들어진 적이 있다. `ALTER USER`로 고쳤다). 만든 뒤 앱 계정으로 접속이 되는지 `-u gamza_app ... -e "SELECT 1"`로 확인한다.
+   - 3절의 마이그레이션과 서버 켜기 명령을 실행하고, 서버 안에서 `curl http://localhost/api/v1/tags`로 200을 확인한다(HTTPS 적용 뒤에는 `https://api.gamza.xyz/...`로 확인한다).
+9. **DNS(가비아)**: `api` 이름의 A 레코드를 탄력적 IP로 추가한다. 기존 `blog` 레코드는 건드리지 않는다.
+
+## 8. 옛 서비스 구성 (참고)
+
+옛 팀원의 포트폴리오(사용자 제공, 2026-12-10)와 옛 레포에서 확인한 것이다. 이 서비스의 DB 위치, 리전, 운영체제, 인스턴스 크기는 포트폴리오에 없다.
+
+- EC2 한 대에서 Docker로 Jenkins, Spring Boot, Nginx, Redis, Grafana, Prometheus가 같이 돌았다. GitHub에 push하면 같은 서버의 Jenkins가 빌드해 Spring 컨테이너를 바꾸는 구조였고, Docker 레이어와 Gradle 캐시로 빌드를 300초에서 90초로 줄였다고 한다. DB는 옛 README에 RDS라고 되어 있다 **[추정]**.
+- 옛 레포에는 `Dockerfile`, `README.md`, `application.yml`뿐이고 배포 파이프라인과 nginx 설정은 없다.
+- DB 연결 풀은 Hikari 최대 30·최소 유휴 10·유휴 10분·수명 약 28분·대기 10초(기본값)였다. 업로드 한도 3MB, Redis 호스트 이름은 `redis`, 쿠키 도메인 기본값은 옛 도메인이었다. 쿠키는 SameSite를 맞춰 도메인 사이의 로그인 유지 문제를 풀었다고 한다.
+- 구조 변경은 앱이 켜질 때 `ddl-auto: update`가 자동으로 했고 이력이 없었다.
+
+## 9. OCI로 옮길 때 사용자가 할 일
+
+OCI 계정은 Pay As You Go로 업그레이드했고 할당량과 예산 알림도 설정했다(2026-12-10, 사용자 보고). A1 서버를 만들지 못해 이 목록은 아직 시작하지 않았다. 결제 버튼과 자원 생성은 사용자가 직접 한다.
+
+1. A1 서버를 만든다(자동 재시도 스크립트가 만들어지면 알려 준다).
+2. HeatWave를 만든다. **만들기 버튼을 누르기 전에** Always Free가 보이는지, 버전을 고를 수 있는지 확인한다. 사설 서브넷에 만든다.
+3. DB 포트(3306)는 공개 서브넷에서만 허용한다.
+4. 다음 날 비용 분석(Cost Analysis)에서 청구가 없는지 본다.

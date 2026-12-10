@@ -157,7 +157,7 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 
 - `.env.example`은 변수 **이름만** 두고, 실제 값은 레포에 두지 않는다. 옛 레포의 암호문 커밋 방식은 따르지 않는다.
 - `.gitignore`에 `*.sql`, `*.dump`, `*.sql.gz`, 덤프 보관 폴더를 넣는다(덤프에 개인정보가 있다).
-- 로컬 MySQL·Redis는 `apps/server/docker-compose.dev.yml`로 띄우고 Nest는 호스트에서 `yarn start:dev`로 실행한다. 이미지는 번호를 고정한다 [확정 2026-11-06]: `mysql:8.4.13`(운영을 RDS MySQL 8.4로 정했을 때의 값이다. 2026-12-08에 운영 DB를 OCI HeatWave로 바꿨고, 그 버전을 확인한 뒤 맞춘다. 2026-11-10에 8.0.41에서 올렸다. 기존 백업은 8.0.41이고 8.4에 그대로 복원된다), `redis:8.10.3`(사용자가 고른 최신 안정 버전이고 옛 Redis 서버 버전은 확인되지 않았다). 포트는 `127.0.0.1`에만 열고, 데이터는 이름 붙인 볼륨에 남기고, 비밀번호는 `apps/server/.env`에서 받는다. 루트의 `yarn dev:local`은 Compose의 `up --wait`와 두 서비스의 healthcheck(MySQL은 앱 계정으로 `SELECT 1`, Redis는 인증한 `PING`)가 통과한 뒤에 `yarn dev`를 실행한다 [확정 2026-11-06]. 배포용 구성은 `apps/server/docker-compose.prod.yml`이다(`infra-plan.md`).
+- 로컬 MySQL·Redis는 `apps/server/docker-compose.dev.yml`로 띄우고 Nest는 호스트에서 `yarn start:dev`로 실행한다. 이미지는 번호를 고정한다 [확정 2026-11-06]: `mysql:8.4.13`(운영 DB인 RDS MySQL 8.4와 같은 계열이다. 세부 버전은 RDS가 정해서 조금 다를 수 있다. 2026-11-10에 8.0.41에서 올렸다. 기존 백업은 8.0.41이고 8.4에 그대로 복원된다), `redis:8.10.3`(사용자가 고른 최신 안정 버전이고 옛 Redis 서버 버전은 확인되지 않았다). 포트는 `127.0.0.1`에만 열고, 데이터는 이름 붙인 볼륨에 남기고, 비밀번호는 `apps/server/.env`에서 받는다. 루트의 `yarn dev:local`은 Compose의 `up --wait`와 두 서비스의 healthcheck(MySQL은 앱 계정으로 `SELECT 1`, Redis는 인증한 `PING`)가 통과한 뒤에 `yarn dev`를 실행한다 [확정 2026-11-06]. 배포용 구성은 `apps/server/docker-compose.prod.yml`이다(`infra-plan.md`).
 - 이 컴퓨터에는 Docker가 없었는데 2026-11-06에 Docker Desktop을 설치했다(Docker 29.9.2, Compose v5.6.1, Mac arm64). Java는 이번에 다시 확인하지 않았다(앞서는 없었다).
 
 ## 11. 구현 순서
@@ -196,7 +196,7 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 5. ~~Gemini API 키 발급 (M7 전)~~ 완료
 6. ~~DB 덤프 수령~~ 완료(2026-11-09): 로컬 MySQL에 복원함(`github_tokens` 제외, `docs/m4-prisma-plan.md`)
 7. SSH 개인키를 `~/.ssh`로 옮기고 `chmod 600` (기존 할 일)
-8. AWS 콘솔에서 크레딧 잔액·만료일(2027-02-11), 계정 유형, 예산 알림 확인 (`docs/infra-notes.md`)
+8. AWS 크레딧 만료일(2027-02-11) 전에 처리 방법 정하기. 계정 유형은 **무료 플랜**으로 확인함(2026-12-10, RDS 백업 보존일 7일이 거부되어 알게 됨). 자세한 것은 `infra-plan.md` 5절 8번
 
 ## 14. 검증 대기 항목 모음
 

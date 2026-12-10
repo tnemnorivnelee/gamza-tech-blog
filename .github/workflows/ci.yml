@@ -23,7 +23,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      # 마이그레이션 확인과 사용자 저장소 시험용 MySQL(비밀번호 없는 일회용). 이미지 번호는 로컬 Compose와 같게 둔다(8.4는 RDS를 계획했을 때의 버전이고, 운영 DB의 버전을 확인한 뒤 맞춘다: docs/infra-plan.md).
+      # 마이그레이션 확인과 사용자 저장소 시험용 MySQL(비밀번호 없는 일회용). 이미지 번호는 로컬 Compose와 같게 둔다(운영 DB인 RDS MySQL 8.4와 같은 계열이다: docs/infra-plan.md).
       mysql:
         image: mysql:8.4.13
         env:
