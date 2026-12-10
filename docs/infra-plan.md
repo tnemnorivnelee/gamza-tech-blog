@@ -1,6 +1,6 @@
 # 인프라 계획
 
-작성일 2026-12-09 · 갱신 2026-12-10 · 상태: AWS 서버 첫 배포(HTTP) 완료, HTTPS 적용 중 · 이슈 #88, #90 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
+작성일 2026-12-09 · 갱신 2026-12-10 · 상태: AWS 서버 첫 배포와 HTTPS 적용 완료 · 이슈 #88, #90 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
 
 표시: **[확인함]** 직접 확인, **[추정]** 자료로 짐작함, **[미검증]** 아직 확인할 방법이 없음.
 
@@ -169,6 +169,12 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 밖에서 `http://탄력적IP/v3/api-docs/all`이 JSON으로 열린다.
 - 메모리 2GB 서버에서 이미지 빌드가 끝난다(api 이미지 36.5초). 빌드 중 스왑 사용량은 보지 않았다.
 
+**AWS 서버에서 HTTPS 첫 발급 절차 (2026-12-10, 사용자가 서버에서 실행한 결과)**
+
+- 3절의 절차대로 시험용(staging) 인증서 발급, 진짜 인증서 발급, HTTPS 설정으로 전환까지 성공했다.
+- 밖에서 `https://api.gamza.xyz/v3/api-docs/all`이 200이고, `http://`로 부르면 `https://`로 301 이동한다.
+- `certbot renew --dry-run`(갱신 흉내)이 성공했다. 진짜 갱신은 만료 30일 전쯤에 처음 일어난다.
+
 **HTTPS 구성 로컬 시험 (2026-12-10, 개인 컴퓨터, api 자리에 가짜 서버를 둠)**
 
 - 인증서 없음 + `nginx.bootstrap.conf`: 80번이 api로 넘겨 200, 확인 경로의 파일이 그대로 나오고, certbot 서비스는 조용히 대기한다. `run --entrypoint certbot`이 동작한다(`certbot/certbot:v5.11.0`, arm64·amd64 이미지가 있다).
@@ -192,7 +198,6 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 
 ## 6. 알고 있는 한계 [미검증 포함]
 
-- **서버에서의 실제 인증서 발급은 아직 확인하지 못했다 [미검증]**. 이 PR의 완료 기준이다(이슈 #90).
 - 서버의 DB 접속이 암호화로 강제되는지 확인하지 못했다. 파라미터 그룹 `mysql8.4` 계열이 RDS에 붙어 있어야 하고, 서버에서 `SHOW VARIABLES LIKE 'require_secure_transport'`가 `ON`이어야 한다 [미검증].
 - 인증서 갱신이 실패해도 알려 주는 곳이 없다. 만료 전(약 60일마다)에 `certbot renew --dry-run`이나 인증서 만료일을 직접 본다.
 - 서버가 종료 신호를 받으면 처리 중인 요청과 응답 뒤의 작업(GitHub 커밋 등)이 끊길 수 있다(`enableShutdownHooks` 없음).
