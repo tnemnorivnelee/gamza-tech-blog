@@ -1,6 +1,6 @@
 # 인프라 계획
 
-작성일 2026-12-09 · 갱신 2026-12-10 · 상태: AWS 서버 첫 배포와 HTTPS 적용 완료 · 이슈 #88, #90 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
+작성일 2026-12-09 · 갱신 2026-12-11 · 상태: AWS 서버 첫 배포, HTTPS, DB 인증서 확인 적용 완료 · 이슈 #88, #90, #92 · 관련: `backend-plan.md` 11절 C, `m4-prisma-plan.md` D9·D10, `infra-notes.md`
 
 표시: **[확인함]** 직접 확인, **[추정]** 자료로 짐작함, **[미검증]** 아직 확인할 방법이 없음.
 
@@ -185,6 +185,11 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 밖에서 `https://api.gamza.xyz/v3/api-docs/all`이 200이고, `http://`로 부르면 `https://`로 301 이동한다.
 - `certbot renew --dry-run`(갱신 흉내)이 성공했다. 진짜 갱신은 만료 30일 전쯤에 처음 일어난다.
 
+**AWS 서버에서 DB 인증서 확인 (2026-12-11, 사용자가 서버에서 실행한 결과)**
+
+- 인증서 확인을 켠 마이그레이션 도구로 RDS에 접속해 `migrate status`가 성공했다.
+- 서버를 다시 켠 뒤 밖에서 `/api/v1/posts/search`(처음 쓰는 키워드라 캐시를 타지 않고 DB까지 가는 요청)가 200이다. RDS 인스턴스의 인증서가 저장소 묶음의 CA로 확인된다.
+
 **DB 인증서 확인 시험 (2026-12-10, 개인 컴퓨터, 자체 CA로 만든 `mysql:8.4.13`, 암호화 접속만 허용)**
 
 - 서버(Node)와 마이그레이션 도구(Linux 컨테이너의 Prisma) 모두 같은 결과다: 올바른 CA는 접속, 다른 CA는 `certificate verify failed`로 거부, 서버 인증서의 호스트 이름이 다르면 거부(`hostname mismatch`), 인증기관 파일을 주지 않으면 암호화만 하고 확인하지 않는다.
@@ -202,7 +207,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 
 ## 5. 남은 일
 
-1. **DB 인증서 확인(I4)**: 구현했고(이슈 #92), 서버에서 RDS에 확인을 켠 채로 접속되는지는 아직 확인하지 못했다(6절). 서버에서 확인하면 이 항목은 지운다.
+1. **DB 인증서 확인(I4)**: 완료(이슈 #92). 서버에서 RDS에 확인을 켠 채로 접속되는 것을 확인했다(4절).
 2. **이미지**: 복사해 둔 이미지(150/151장)를 새 S3 버킷에 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
 3. **공개 전에 임시 값 교체**: 서버 `.env`의 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`가 지금 임시 값(`todo`)이다. 운영용 GitHub OAuth 앱(콜백 `https://api.gamza.xyz/login/oauth2/code/github`)을 만들고 진짜 값으로 바꾼다.
 4. **데이터 이전**: 개발 DB의 복원본을 RDS로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
@@ -216,7 +221,6 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 
 ## 6. 알고 있는 한계 [미검증 포함]
 
-- **RDS에서 인증서 확인을 켠 접속은 서버에서 아직 확인하지 못했다 [미검증]**. RDS 인스턴스의 인증서가 묶음 안의 CA로 서명되어 있는지는 접속해 봐야 안다. 이 PR의 완료 기준이다(이슈 #92).
 - RDS 인증서 묶음이 낡으면(AWS가 인증기관을 바꾸면) DB 접속이 거부되어 서비스가 멈춘다. 오류에 `certificate verify failed`가 보이면 `apps/server/certs/README.md`대로 묶음을 새로 받는다. 교체 주기는 확인하지 못했다.
 - 서버의 DB 접속이 암호화로 강제되는지 확인하지 못했다. 파라미터 그룹 `mysql8.4` 계열이 RDS에 붙어 있어야 하고, 서버에서 `SHOW VARIABLES LIKE 'require_secure_transport'`가 `ON`이어야 한다 [미검증].
 - 인증서 갱신이 실패해도 알려 주는 곳이 없다. 만료 전(약 60일마다)에 `certbot renew --dry-run`이나 인증서 만료일을 직접 본다.
