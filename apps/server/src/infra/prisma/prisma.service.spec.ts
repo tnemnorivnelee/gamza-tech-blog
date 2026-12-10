@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
@@ -40,6 +43,66 @@ describe('toDatabaseConfig', () => {
       printed = inspect(error);
     }
     expect(printed).toContain('DATABASE_URL');
+    expect(printed).not.toContain('Hidden');
+  });
+});
+
+describe('toDatabaseConfig: 인증기관 파일', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gamza-ca-'));
+  const url = 'mysql://u:Hidden@host:3306/gamza';
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // 시험용 모양만 갖춘 글자다. 읽어서 그대로 넘기는지만 본다(진짜 인증서 확인은 서버와 마이그레이션 도구를 자체 CA의 MySQL에 붙여 따로 확인했다).
+  it('파일이 있으면 그 내용을 ca로 넘기고 서버 인증서를 확인한다', () => {
+    const pem =
+      '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n';
+    const file = join(dir, 'ca.pem');
+    writeFileSync(file, pem);
+    expect(toDatabaseConfig(url, file).ssl).toEqual({
+      ca: pem,
+      rejectUnauthorized: true,
+    });
+  });
+
+  it('파일이 없으면 확인하지 않는다(로컬 개발 DB)', () => {
+    expect(toDatabaseConfig(url).ssl).toEqual({ rejectUnauthorized: false });
+  });
+
+  // 파일을 못 읽는데 확인 없이 접속하면 안 된다. 서버가 시작할 때 멈춘다.
+  // 폴더는 Compose가 없는 파일을 연결할 때 만들어 내는 모양이다.
+  it.each([
+    ['없는 파일', () => join(dir, 'missing.pem'), /읽을 수 없습니다/],
+    [
+      '폴더',
+      () => {
+        const folder = join(dir, 'folder.pem');
+        mkdirSync(folder);
+        return folder;
+      },
+      /읽을 수 없습니다/,
+    ],
+    [
+      '인증서가 아닌 파일',
+      () => {
+        const file = join(dir, 'not-a-cert.pem');
+        writeFileSync(file, 'hello');
+        return file;
+      },
+      /PEM/,
+    ],
+  ])('%s: DATABASE_SSL_CA_FILE 오류로 멈춘다', (_, makePath, message) => {
+    let printed = '';
+    try {
+      toDatabaseConfig(url, makePath());
+    } catch (error) {
+      printed = inspect(error);
+    }
+    expect(printed).toMatch(message);
+    expect(printed).toContain('DATABASE_SSL_CA_FILE');
+    // 파일 오류가 주소 오류로 바뀌어 보이면 원인을 찾기 어렵고, 주소의 비밀번호가 새서도 안 된다.
+    expect(printed).not.toContain('DATABASE_URL');
     expect(printed).not.toContain('Hidden');
   });
 });

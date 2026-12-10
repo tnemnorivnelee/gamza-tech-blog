@@ -137,6 +137,12 @@ export class EnvironmentVariables {
   @Matches(/^mysql:\/\/\S+$/)
   DATABASE_URL?: string;
 
+  // DB 서버 인증서를 확인할 인증기관 묶음(PEM) 파일의 경로. 있으면 암호화에 더해 서버 인증서와 호스트 이름까지 확인한다.
+  // 운영에서는 필수다. 빠뜨리면 확인 없이 접속하게 되므로 부팅 때 막는다. Compose가 RDS가 공개하는 묶음(certs/)을 연결하고 이 값을 정한다.
+  // 개발에서는 비워 둔다(자체 서명 인증서를 쓰는 로컬 DB는 확인하지 않는다). 파일이 없거나 인증서가 아니면 서버가 시작할 때 멈춘다(prisma.service.ts).
+  @RequiredInProduction()
+  DATABASE_SSL_CA_FILE?: string;
+
   // 이미지 저장소(S3). 버킷이 있으면 S3 어댑터를 쓰고, 없으면 "설정되지 않음"이라 이미지 올리기·바꾸기가 500이다(개발에서 비워 둘 수 있다).
   // 운영에서는 필수다. 버킷 이름 규칙(3~63자, 소문자·숫자·점·하이픈, 앞뒤는 소문자·숫자)을 그대로 검사한다: 이 값으로 이미지 주소를 만든다.
   // 자격 증명(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)은 SDK가 직접 읽는다. 서버의 역할로 받을 수도 있어서 여기서 필수로 두지 않는다.
