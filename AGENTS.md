@@ -64,6 +64,8 @@ apps/server/test/    tests that start an HTTP app (contract/, error/, e2e/); sup
 apps/server/contract/front-contract.json
                      snapshot of the frontend's generated client; regenerate with
                      apps/server/scripts/extract-contract.mjs <frontend>/src/generated/api
+apps/server/certs/    the RDS certificate-authority bundle (public file, committed; see its README) that the server and
+                     the migration tool use to verify the database server's certificate (DATABASE_SSL_CA_FILE)
 apps/server/docker-compose.dev.yml
                      local MySQL and Redis, plus a fake S3 (Adobe S3Mock), for development; reads secrets from apps/server/.env
 docs/                backend-plan.md, infra-notes.md, porting-principle.md, m2-auth-plan.md, improvement-candidates.md

@@ -39,15 +39,15 @@
 
 같은 Dockerfile에 도구용 단계를 두고, 새 서버를 올리기 전에 서버에서 명령으로 한 번 실행한다. 실행 이미지에는 개발 도구가 남지 않는다. 실행 이미지에 도구를 넣는 안과, 개인 컴퓨터에서 SSH 터널로 실행하는 안은 고르지 않았다. Prisma 문서는 `migrate deploy`를 자동 배포 과정에 넣으라고 안내하므로, CI/CD를 만들 때 이 명령을 배포 순서에 넣는다([문서](https://www.prisma.io/docs/orm/prisma-client/deployment/deploy-database-changes-with-prisma-migrate)).
 
-### I4. DB 접속은 암호화하고, 인증서는 확인하지 않는다 (사용자 결정, 2026-12-09)
+### I4. DB 접속은 암호화하고, 운영(RDS)에서는 서버 인증서도 확인한다 (사용자 결정, 2026-12-09, 보완 2026-12-10)
 
 **문제 [확인함]**: 암호화하지 않고 접속하면 DB가 재시작한 직후의 첫 로그인이 실패한다. MySQL의 기본 인증(`caching_sha2_password`)이 성공한 로그인을 기억해 두는데, 재시작하면 그 기억이 비고, 암호화 없는 접속은 비밀번호를 보낼 방법이 없다. `mysql:26.10.0` 컨테이너에서 API가 약 20초 뒤 500을 냈다. 관리형 DB(RDS, HeatWave)는 점검과 버전 업그레이드로 재시작이 일어난다.
 
 비교한 안:
 
-1. **암호화, 인증서 확인 없음 (선택).** 로그인 문제가 없고 오가는 내용이 암호화된다. 상대가 진짜 DB인지는 확인하지 않는다. DB가 사설망에만 있어 받아들인다.
+1. **암호화, 인증서 확인 없음 (2026-12-09 선택).** 로그인 문제가 없고 오가는 내용이 암호화된다. 상대가 진짜 DB인지는 확인하지 않는다. DB가 사설망에만 있어 받아들였다. 인증기관 파일을 주지 않으면 지금도 이 방식이다(자체 서명 인증서를 쓰는 로컬 개발 DB).
 2. 주소에 `allowPublicKeyRetrieval=true`만 추가. 코드는 그대로지만 로그인 뒤의 내용이 암호화되지 않고, 비밀번호를 잠그는 공개 키를 확인 없이 받는다.
-3. 암호화와 인증서 확인. 가장 안전하다. HeatWave는 CA 파일을 받는 방법을 문서에서 찾지 못했지만, RDS는 `global-bundle.pem`을 공개한다([문서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ConnectToInstanceSSL.CLI.html), 2026-12-10). **후속 작업으로 둔다(5절 1번).**
+3. **암호화와 인증서 확인 (2026-12-10 운영에 적용, 이슈 #92).** 가장 안전하다. RDS는 `global-bundle.pem`을 공개한다([문서](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ConnectToInstanceSSL.CLI.html)). HeatWave는 CA 파일을 받는 방법을 문서에서 찾지 못했다(OCI로 옮길 때 다시 본다).
 
 옛 서버의 접속 주소는 암호화되어 있어 옵션을 알 수 없다. 옵션이 없었다면 Java 드라이버의 기본값은 "서버가 지원하면 암호화, 인증서 확인 없음"이다 **[추정]**.
 
@@ -55,6 +55,15 @@
 
 - 서버: `prisma.service.ts`의 `toDatabaseConfig`가 주소를 설정 객체로 바꾼다. 드라이버는 주소 문자열로 "암호화하되 확인 안 함"을 받지 못한다(`ssl={...}`를 적으면 암호화가 꺼진다). 주소의 `?옵션`은 거절하고, 해석에 실패한 오류에는 주소를 담지 않는다.
 - Prisma 명령줄 도구(마이그레이션): 기본이 암호화 없음이었다. `prisma.config.ts`가 `sslaccept=accept_invalid_certs`를 붙인다.
+
+**인증서 확인 (2026-12-10)**: 환경변수 `DATABASE_SSL_CA_FILE`에 인증기관 묶음(PEM) 파일의 경로를 주면 두 길이 모두 서버 인증서와 호스트 이름까지 확인한다.
+
+- 파일은 저장소의 `apps/server/certs/`에 커밋한다(비밀이 아니라 AWS가 공개하는 목록이다. 받은 곳, 날짜, 해시, 바꾸는 법은 그 폴더의 README). `docker-compose.prod.yml`이 api와 마이그레이션 서비스에 읽기 전용으로 연결하고 경로를 환경변수로 정한다. 서버 `.env`에는 적지 않는다.
+- 서버는 `ssl: { ca, rejectUnauthorized: true }`, 명령줄 도구는 `sslcert`와 `sslaccept=strict`를 쓴다.
+- 운영(`NODE_ENV=production`)에서는 이 변수가 필수다. 빠뜨리면 확인 없이 접속하게 되므로 서버가 시작할 때 멈춘다. 파일이 없거나 폴더이거나 인증서가 아니어도 시작할 때 멈춘다(Compose는 없는 파일을 연결하면 같은 이름의 폴더를 만든다).
+- 서버 인증서에는 RDS 엔드포인트의 호스트 이름이 들어 있다. `DATABASE_URL`의 호스트는 RDS 엔드포인트여야 하고, IP 주소나 다른 별명으로 접속하면 거부된다.
+- **함정 [확인함]**: 명령줄 도구에 줄 경로를 `%`로 인코딩하면 Prisma가 파일을 읽지 못하고 확인이 조용히 꺼져서, 다른 CA가 서명한 서버에도 접속된다(에러 없음). 그래서 인코딩하지 않고, 인코딩이 필요한 글자(영문, 숫자, `_ . / -` 밖의 글자)는 시작할 때 막는다.
+- 신뢰 범위는 서울 전용 묶음 대신 모든 지역용 묶음을 쓴다. 서버가 서울 하나뿐이라 단순한 쪽을 골랐다. 서울 전용 묶음이 있는지는 확인하지 못했다 **[미검증]**.
 
 ### I5. 서버는 AWS에서 먼저 띄우고, OCI 이전은 후속으로 둔다 (사용자 결정, 2026-12-10)
 
@@ -100,6 +109,7 @@
 - `apps/server/docker-compose.prod.yml`: nginx, api, redis, certbot, 그리고 부를 때만 만드는 migrate. 밖에 여는 포트는 nginx의 80과 443뿐이다.
 - `apps/server/nginx.conf`: HTTPS 설정. 80번은 확인 경로와 https 이동만 하고, 443번이 api로 넘겨준다. 요청 크기 안전선은 10MB다(파일 하나 3MB 규칙은 서버 코드가 지킨다).
 - `apps/server/nginx.bootstrap.conf`: 인증서를 처음 받을 때만 쓰는 설정(80번만).
+- `apps/server/certs/`: DB 서버 인증서를 확인할 RDS 인증기관 묶음과 설명(I4). `docker-compose.prod.yml`이 api와 migrate에 연결한다.
 
 설정값은 `apps/server/.env`에 둔다(이름은 `.env.example`). 서버는 운영 모드(`NODE_ENV=production`)로 켜지므로 아래 값이 모두 올바른 모양으로 채워져 있어야 시작한다(비어 있으면 시작할 때 검증에서 멈춘다): `DATABASE_URL`, `JWT_SECRET`, `GITHUB_TOKEN_ENCRYPTION_KEY`, `REDIS_PASSWORD`, `COOKIE_DOMAIN`, `GITHUB_REDIRECT_URI`, `S3_BUCKET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`. 명령은 저장소 루트에서 실행한다.
 
@@ -175,6 +185,14 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 밖에서 `https://api.gamza.xyz/v3/api-docs/all`이 200이고, `http://`로 부르면 `https://`로 301 이동한다.
 - `certbot renew --dry-run`(갱신 흉내)이 성공했다. 진짜 갱신은 만료 30일 전쯤에 처음 일어난다.
 
+**DB 인증서 확인 시험 (2026-12-10, 개인 컴퓨터, 자체 CA로 만든 `mysql:8.4.13`, 암호화 접속만 허용)**
+
+- 서버(Node)와 마이그레이션 도구(Linux 컨테이너의 Prisma) 모두 같은 결과다: 올바른 CA는 접속, 다른 CA는 `certificate verify failed`로 거부, 서버 인증서의 호스트 이름이 다르면 거부(`hostname mismatch`), 인증기관 파일을 주지 않으면 암호화만 하고 확인하지 않는다.
+- 실제 RDS 묶음(인증서 114개) 뒤에 시험용 CA를 붙인 115개짜리 묶음도 끝까지 읽는다(첫 인증서만 읽지 않는다).
+- 실제 이미지로 확인: `migrate deploy`가 올바른 CA로 마이그레이션 2개를 적용하고, api는 올바른 CA에서 DB를 읽는 요청이 200, 다른 CA에서 500이다(Redis 읽기 캐시를 비운 뒤, 캐시가 남아 있으면 DB까지 가지 않아 200이 나온다), 파일이 없으면 시작할 때 멈춘다.
+- 이 시험은 macOS의 `prisma`로는 맞지 않았다(macOS는 서버 인증서에 `serverAuth` 용도 표시가 없으면 CA와 무관하게 거부한다). 운영과 같은 Linux 이미지로 확인했다.
+- 자동 시험: 설정 변환의 분기(파일이 있을 때, 없을 때, 없는 파일, 폴더, 인증서가 아닌 파일), 운영 필수 검사, 저장소 인증기관 묶음의 해시와 형식(개인 키 없음, 인증서 114개가 모두 읽힘). 실제 TLS 접속 시험은 자동화하지 않았다.
+
 **HTTPS 구성 로컬 시험 (2026-12-10, 개인 컴퓨터, api 자리에 가짜 서버를 둠)**
 
 - 인증서 없음 + `nginx.bootstrap.conf`: 80번이 api로 넘겨 200, 확인 경로의 파일이 그대로 나오고, certbot 서비스는 조용히 대기한다. `run --entrypoint certbot`이 동작한다(`certbot/certbot:v5.11.0`, arm64·amd64 이미지가 있다).
@@ -184,7 +202,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 
 ## 5. 남은 일
 
-1. **DB 인증서 확인(I4의 3번)**: RDS가 공개하는 `global-bundle.pem`을 `toDatabaseConfig`의 `ssl.ca`에 넣고 `rejectUnauthorized`를 켠다. `prisma.config.ts`도 같은 인증서를 확인하게 바꾼다. 인증서 파일을 이미지에 넣는 방법과 개발 DB(자체 서명)에서 끄는 방법을 함께 정한다.
+1. **DB 인증서 확인(I4)**: 구현했고(이슈 #92), 서버에서 RDS에 확인을 켠 채로 접속되는지는 아직 확인하지 못했다(6절). 서버에서 확인하면 이 항목은 지운다.
 2. **이미지**: 복사해 둔 이미지(150/151장)를 새 S3 버킷에 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
 3. **공개 전에 임시 값 교체**: 서버 `.env`의 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`가 지금 임시 값(`todo`)이다. 운영용 GitHub OAuth 앱(콜백 `https://api.gamza.xyz/login/oauth2/code/github`)을 만들고 진짜 값으로 바꾼다.
 4. **데이터 이전**: 개발 DB의 복원본을 RDS로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
@@ -198,6 +216,8 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 
 ## 6. 알고 있는 한계 [미검증 포함]
 
+- **RDS에서 인증서 확인을 켠 접속은 서버에서 아직 확인하지 못했다 [미검증]**. RDS 인스턴스의 인증서가 묶음 안의 CA로 서명되어 있는지는 접속해 봐야 안다. 이 PR의 완료 기준이다(이슈 #92).
+- RDS 인증서 묶음이 낡으면(AWS가 인증기관을 바꾸면) DB 접속이 거부되어 서비스가 멈춘다. 오류에 `certificate verify failed`가 보이면 `apps/server/certs/README.md`대로 묶음을 새로 받는다. 교체 주기는 확인하지 못했다.
 - 서버의 DB 접속이 암호화로 강제되는지 확인하지 못했다. 파라미터 그룹 `mysql8.4` 계열이 RDS에 붙어 있어야 하고, 서버에서 `SHOW VARIABLES LIKE 'require_secure_transport'`가 `ON`이어야 한다 [미검증].
 - 인증서 갱신이 실패해도 알려 주는 곳이 없다. 만료 전(약 60일마다)에 `certbot renew --dry-run`이나 인증서 만료일을 직접 본다.
 - 서버가 종료 신호를 받으면 처리 중인 요청과 응답 뒤의 작업(GitHub 커밋 등)이 끊길 수 있다(`enableShutdownHooks` 없음).
