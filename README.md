@@ -35,7 +35,7 @@ docker compose -f apps/server/docker-compose.dev.yml down      # 끄기 (데이�
 
 ## 배포
 
-서버 한 대(AWS EC2)에서 `apps/server/docker-compose.prod.yml`로 nginx·api·redis·certbot을 띄우고, DB는 서버 밖의 관리형 MySQL(AWS RDS)을 씁니다. 설정값은 `apps/server/.env`에 둡니다. HTTPS 인증서는 처음 한 번 직접 받아야 하고(`docs/infra-plan.md`의 첫 발급 절차), 그 뒤 갱신은 certbot이 합니다.
+서버 한 대(OCI A1, 오사카)에서 `apps/server/docker-compose.prod.yml`로 nginx·api·redis·certbot을 띄우고, DB는 서버 밖의 관리형 MySQL(OCI HeatWave)을 씁니다. 설정값은 `apps/server/.env`에 둡니다. HTTPS 인증서는 처음 한 번 직접 받아야 하고(`docs/infra-plan.md`의 첫 발급 절차), 그 뒤 갱신은 certbot이 합니다.
 
 ```bash
 docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate   # DB 구조 변경(필요할 때, 서버를 올리기 전에)
