@@ -26,8 +26,9 @@ function readCaFile(path: string): string {
 
 // 접속 주소를 드라이버 설정 객체로 바꾼다. 주소 문자열로는 "암호화하되 인증서는 확인하지 않음"을 적을 수 없어서 객체가 필요하다.
 // 암호화 없이 접속하면 DB가 재시작한 뒤의 첫 로그인이 실패한다(MySQL 기본 인증 caching_sha2_password).
-// caFile이 있으면 그 인증기관 묶음으로 서버 인증서와 호스트 이름까지 확인한다(운영: RDS가 공개하는 묶음, 주소의 호스트는 RDS 엔드포인트여야 한다).
-// shortcut: caFile이 없으면 서버 인증서를 확인하지 않는다. 자체 서명 인증서를 쓰는 로컬 개발 DB가 이 경우다. 운영에서는 caFile이 필수라서(env.validation.ts) 이 경우가 없다.
+// caFile이 있으면 그 인증기관 묶음으로 서버 인증서와 호스트 이름까지 확인한다(주소의 호스트가 인증서에 적혀 있어야 한다).
+// shortcut: caFile이 없으면 서버 인증서를 확인하지 않는다. 운영 DB(HeatWave)는 인증서에 접속 주소가 없어 이 방식이고 사설 서브넷에만 있어 받아들인다.
+// HeatWave에 직접 만든 인증서를 넣으면(BYOC) caFile로 확인을 켠다(docs/infra-plan.md I4).
 export function toDatabaseConfig(databaseUrl: string, caFile?: string) {
   // try 밖에서 만든다. 아래 catch는 주소 오류를 알리는 용도라서, 파일 오류가 주소 오류로 둔갑하면 안 된다.
   const ssl = caFile
@@ -66,7 +67,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     // DATABASE_URL은 개발에서 비워 둘 수 있다. 빈 문자열을 넘기면 서버는 뜨고, 첫 쿼리에서 어댑터가 "연결 주소 형식" 오류로 막는다
     // (undefined를 그대로 넘기면 생성자가 알아보기 어려운 TypeError로 죽는다).
     // shortcut: 연결 풀 설정(대기 시간, 최대 연결 수)은 어댑터 기본값이다. 옛 서버는 HikariCP 기본값으로 연결 대기 10초, 유휴 10분, 최대 수명 약 28분을 뒀다.
-    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(RDS)에서 필요해지면 toDatabaseConfig의 객체에 acquireTimeout 등을 넣어 맞춘다.
+    // 닿지 않는 DB에는 첫 요청이 약 20초 뒤에 실패한다. 운영 DB(HeatWave)에서 필요해지면 toDatabaseConfig의 객체에 acquireTimeout 등을 넣어 맞춘다.
     const url = config.get('DATABASE_URL', { infer: true });
     const caFile = config.get('DATABASE_SSL_CA_FILE', { infer: true });
     super({

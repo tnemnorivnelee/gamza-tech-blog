@@ -137,10 +137,11 @@ export class EnvironmentVariables {
   @Matches(/^mysql:\/\/\S+$/)
   DATABASE_URL?: string;
 
-  // DB 서버 인증서를 확인할 인증기관 묶음(PEM) 파일의 경로. 있으면 암호화에 더해 서버 인증서와 호스트 이름까지 확인한다.
-  // 운영에서는 필수다. 빠뜨리면 확인 없이 접속하게 되므로 부팅 때 막는다. Compose가 RDS가 공개하는 묶음(certs/)을 연결하고 이 값을 정한다.
-  // 개발에서는 비워 둔다(자체 서명 인증서를 쓰는 로컬 DB는 확인하지 않는다). 파일이 없거나 인증서가 아니면 서버가 시작할 때 멈춘다(prisma.service.ts).
-  @RequiredInProduction()
+  // DB 서버 인증서를 확인할 인증기관 묶음(PEM) 파일의 경로(선택). 있으면 암호화에 더해 서버 인증서와 호스트 이름까지 확인한다.
+  // 비워 두면 암호화만 하고 확인하지 않는다. 운영 DB(HeatWave)의 인증서에는 접속 주소가 없어서 호스트 이름 확인을 할 수 없고, 로컬 개발 DB는 자체 서명이다(docs/infra-plan.md I4).
+  // 파일이 없거나 인증서가 아니면 서버가 시작할 때 멈춘다(prisma.service.ts).
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
   DATABASE_SSL_CA_FILE?: string;
 
   // 이미지 저장소(S3). 버킷이 있으면 S3 어댑터를 쓰고, 없으면 "설정되지 않음"이라 이미지 올리기·바꾸기가 500이다(개발에서 비워 둘 수 있다).
