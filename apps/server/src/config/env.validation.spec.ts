@@ -565,6 +565,22 @@ describe('validateEnv', () => {
         );
       },
     );
+
+    // OCI Object Storage는 공개 읽기 주소가 S3 호환 접속 주소와 달라서 따로 받는다. 비우면 없는 값이다.
+    it('공개 주소는 비워 두거나 http(s) 주소다', () => {
+      const oci =
+        'https://objectstorage.ap-osaka-1.oraclecloud.com/n/ns/b/gamza-bucket/o';
+      expect(validateEnv(base).S3_PUBLIC_URL).toBeUndefined();
+      expect(validateEnv({ ...base, S3_PUBLIC_URL: '' }).S3_PUBLIC_URL).toBe(
+        undefined,
+      );
+      expect(validateEnv({ ...base, S3_PUBLIC_URL: oci }).S3_PUBLIC_URL).toBe(
+        oci,
+      );
+      expect(() =>
+        validateEnv({ ...base, S3_PUBLIC_URL: 'objectstorage/n/ns' }),
+      ).toThrow('S3_PUBLIC_URL');
+    });
   });
 
   it('오류 메시지에 비밀값을 싣지 않는다', () => {

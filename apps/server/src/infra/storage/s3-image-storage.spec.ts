@@ -29,6 +29,20 @@ describe('bucketUrlOf', () => {
     );
   });
 
+  // OCI Object Storage: 접속은 S3 호환 주소로 하고, DB에 저장하는 주소는 공개 읽기 주소다.
+  it('공개 주소가 있으면 엔드포인트보다 앞서고 끝의 /는 하나만 둔다', () => {
+    const pub =
+      'https://objectstorage.ap-osaka-1.oraclecloud.com/n/ns/b/gamza-bucket/o';
+    const compat =
+      'https://ns.compat.objectstorage.ap-osaka-1.oci.customer-oci.com';
+    expect(bucketUrlOf('gamza-bucket', 'ap-osaka-1', compat, pub)).toBe(
+      `${pub}/`,
+    );
+    expect(bucketUrlOf('gamza-bucket', 'ap-osaka-1', compat, `${pub}//`)).toBe(
+      `${pub}/`,
+    );
+  });
+
   it.each(['http://127.0.0.1:9090/', 'http://127.0.0.1:9090///'])(
     '엔드포인트 끝의 /는 떼고 하나만 둔다 %s',
     (endpoint) => {

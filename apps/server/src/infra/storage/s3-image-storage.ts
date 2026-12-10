@@ -20,11 +20,14 @@ import { type ImageFile, ImageStorage } from './image-storage.js';
 // 지울 때는 주소가 이것으로 시작하는지로 "우리 저장소의 파일인가"를 가린다(extractKey).
 // 진짜 AWS는 버킷 이름이 주소 앞에 붙는 모양(https://버킷.s3.리전.amazonaws.com/)이다. 개발 DB의 이미지 주소 144개 중 143개가 이 모양으로
 // 시작한다(나머지 하나는 GitHub 아바타). 엔드포인트를 따로 주면(S3Mock 같은 시험용 서버) 이름이 경로에 들어가는 모양(<엔드포인트>/버킷/)이다.
+// 공개 주소(publicUrl)를 주면 그것을 쓴다. OCI Object Storage는 S3 호환 접속 주소와 공개 읽기 주소(.../n/<네임스페이스>/b/<버킷>/o/)가 다르다.
 export function bucketUrlOf(
   bucket: string,
   region: string,
   endpoint?: string,
+  publicUrl?: string,
 ): string {
+  if (publicUrl !== undefined) return `${publicUrl.replace(/\/+$/, '')}/`;
   if (endpoint === undefined)
     return `https://${bucket}.s3.${region}.amazonaws.com/`;
   return `${endpoint.replace(/\/+$/, '')}/${bucket}/`;

@@ -11,7 +11,7 @@
 ```
 인터넷 → nginx(80, 443) → api(3000) → redis
           certbot(인증서)     ├─ 암호화 ─→ OCI HeatWave 26.10 (사설 서브넷)
-                              └─ 이미지 ─→ (미정, 5절 2번)
+                              └─ 이미지 ─→ OCI Object Storage (S3 호환, 읽기 공개)
 ```
 
 프론트 비유: 이미지는 "빌드 결과물과 실행 환경을 한 덩어리로 묶은 것"이고, Compose는 그 덩어리 여러 개를 한 번에 띄우는 설정이다. 밖에서 들어오는 요청은 nginx만 받는다.
@@ -116,6 +116,8 @@
 - **DB**: HeatWave `MySQL.Free`(Always Free), 26.10.0-cloud, 1 ECPU·8GiB·50GiB, HeatWave 클러스터·HA 끔, 삭제 보호 켬, 사설 서브넷. 무료 DB는 최신 버전으로 만들어지고 점검 때 자동으로 올라가며 내릴 수 없다([문서](https://docs.oracle.com/en-us/iaas/mysql-database/doc/mysql-server-versions.html)). 앱은 2026-12-09에 `mysql:26.10.0`으로 마이그레이션과 API를 확인했다(I4). 비교한 안은 RDS를 외부에 열기(오사카-서울 왕복, 크레딧 뒤 비용), 서버에 MySQL 컨테이너(회수되면 데이터도 사라짐)였다. 앱 계정 `gamza_app`은 DB `gamza`에만 모든 권한이다. HeatWave의 비밀번호 규칙이 대문자와 특수문자를 요구해서 `openssl rand -hex`만으로는 거부된다. 주소에 그대로 쓸 수 있게 `-`를 붙인다(3절).
 - **네트워크**: VCN `gamza-vcn`(`10.0.0.0/16`). 공개 서브넷 `10.0.0.0/24`의 보안 목록은 22번을 사용자 IP에만, 80·443을 모두에게 연다(마법사의 "22번 모두에게" 규칙은 고쳤다). 사설 서브넷의 보안 목록은 3306을 공개 서브넷에서만 받는다. 서버 안 방화벽(iptables)은 OCI Ubuntu 이미지가 22번만 허용해서 80·443을 거부 줄 앞에 넣고 Docker 설치 전에 저장했다 **[확인함]**.
 - **유휴 회수 [미검증]**: 7일 동안 CPU(95번째 백분위)·네트워크·메모리(A1만) 사용률이 모두 20% 미만이면 Oracle이 무료 인스턴스를 회수할 수 있다(위 문서). 유료(Pay As You Go) 계정이 빠지는지는 공식 문서에 없고(FAQ는 자동으로 읽지 못함), 블로그들은 빠진다고 한다. 사용률을 일부러 올리는 도구는 쓰지 않고, 서버를 다시 세울 수 있게 데이터(DB)와 비밀값 사본을 서버 밖에 둔다.
+- **이미지 저장소: OCI Object Storage, S3 호환 접속 (사용자 결정, 2026-12-11, 이슈 #96)**: 버킷 `gamza-bucket`(오사카, Standard, 공개 읽기·목록 조회 막음), 이 버킷만 다루는 전용 사용자 `gamza-storage-bot`과 그룹 `gamza-storage`, 정책 두 줄(버킷 읽기, 객체 관리), 그 사용자의 Customer Secret Key를 서버 `.env`의 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`에 넣는다. 비교한 안은 Cloudflare R2(새 외부 서비스, 우리 도메인을 쓰려면 DNS를 옮겨야 함), 서버 디스크(회수되면 이미지도 사라짐)였다. 무료 허용량은 저장 20GB, API 요청 월 5만 건이다(공개 조회가 요청 수에 들어가는지는 문서에 없다)([문서](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)). **[확인함: 서버에서 AWS CLI]** S3 호환 접속으로 올리기, 복사(문서의 지원 목록에는 없지만 된다), 지우기가 되고, 공개 주소로 읽기 200, 목록 조회 404다. CLI는 체크섬 계산을 "필요할 때만"으로 두고 시험했고, 서버 코드도 S3 호환 서버에서는 같은 설정을 쓴다.
+- **이미지 주소는 저장소의 공개 주소 그대로 (사용자 결정, 2026-12-11)**: `https://objectstorage.ap-osaka-1.oraclecloud.com/n/<네임스페이스>/b/gamza-bucket/o/<키>`. OCI는 S3 호환 접속 주소로는 공개 읽기가 안 되어 `S3_PUBLIC_URL`로 따로 정한다. 옛 방식(S3 주소 그대로)과 같게 가고, 우리 도메인으로 감싸는 방식은 `improvement-candidates.md` 62번으로 미뤘다.
 - **AWS 정리 (2026-12-11, 사용자 승인)**: EC2, 탄력적 IP, RDS(빈 표만 있어 마지막 스냅샷 없이), 파라미터 그룹, DB 서브넷 그룹, 보안 그룹, VPC, IAM 역할, 키 페어 2개, 빈 S3 버킷을 CloudShell 명령으로 지우는 중이다(사용자 실행, 최종 목록 확인 전). 기본 VPC와 예산 알림만 남긴다.
 
 ## 3. 만든 것
@@ -194,6 +196,14 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 밖에서 `http://탄력적IP/v3/api-docs/all`이 JSON으로 열린다.
 - 메모리 2GB 서버에서 이미지 빌드가 끝난다(api 이미지 36.5초). 빌드 중 스왑 사용량은 보지 않았다.
 
+**OCI 서버 첫 배포와 HTTPS (2026-12-11, 사용자가 서버에서 실행한 결과, 이슈 #96 브랜치)**
+
+- `.env`의 운영 값을 채우고(비밀값은 새로 만들고, GitHub 로그인과 Gemini 값은 임시 값 `todo`), `migrate deploy`로 HeatWave에 마이그레이션 2개를 적용했다.
+- `nginx.bootstrap.conf`로 켜서 nginx, api, redis, certbot이 모두 `Healthy`, 서버 안과 밖에서 `/api/v1/tags`와 캐시를 타지 않는 `/api/v1/posts/search`가 200이다. 클라우드 보안 목록, 서버 안 iptables, Docker 규칙을 모두 통과한다.
+- 서버 공인 IP를 예약 IP로 두고 가비아의 `api` A 레코드를 옮겼다. 3절의 첫 발급 절차(시험용 → 진짜 → HTTPS 전환)가 성공했고, 밖에서 https 200, http는 https로 301, 인증서는 Let's Encrypt(만료 2027-03-10), `renew --dry-run` 성공이다.
+- 운영용 GitHub OAuth 앱과 Gemini 키를 `.env`에 넣고, 브라우저로 로그인이 되고 `me/role`이 응답한다.
+- 이미지 올리기: 빈 DB라 승인할 관리자가 없어서, 첫 로그인으로 생긴 내 계정(`PRE_REGISTER`)을 SQL로 `ADMIN`으로 바꿨다(사용자 승인, 사용자가 1명일 때만 바꾸는 조건). 브라우저에서 프로필 이미지 바꾸기가 200이고, 저장된 주소(`https://objectstorage.ap-osaka-1.oraclecloud.com/n/<네임스페이스>/b/gamza-bucket/o/profile-images/...`)가 `<img>`로 열린다. **데이터 이전 전에 이 시험용 사용자 행과 시험 이미지를 지운다(5절 4번).**
+
 **AWS 서버에서 HTTPS 첫 발급 절차 (2026-12-10, 사용자가 서버에서 실행한 결과)**
 
 - 3절의 절차대로 시험용(staging) 인증서 발급, 진짜 인증서 발급, HTTPS 설정으로 전환까지 성공했다.
@@ -223,12 +233,12 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 ## 5. 남은 일
 
 1. **DB 인증서 확인(I4)**: RDS에서는 켰고(이슈 #92), HeatWave에서는 인증서에 접속 주소가 없어 끄고 암호화만 한다(이슈 #94). 첫 자동 점검 뒤 HeatWave 인증기관(`MySQL_Endpoint_CA`)이 바뀌지 않았으면 인증기관 고정(I4의 2번)을 다시 검토한다.
-2. **이미지**: 저장소를 정한다(AWS S3 버킷은 지운다. OCI Object Storage나 다른 곳). 복사해 둔 이미지(150/151장)를 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
+2. **이미지**: 저장소는 OCI Object Storage로 정했다(I8). 복사해 둔 이미지(150/151장)를 `gamza-bucket`에 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
 3. **공개 전에 임시 값 교체**: 서버 `.env`의 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`가 지금 임시 값(`todo`)이다. 운영용 GitHub OAuth 앱(콜백 `https://api.gamza.xyz/login/oauth2/code/github`)을 만들고 진짜 값으로 바꾼다.
-4. **데이터 이전**: 개발 DB의 복원본을 HeatWave로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
+4. **데이터 이전**: 먼저 시험용 사용자 행(2026-12-11 첫 로그인, `ADMIN`으로 바꿈)과 시험 이미지를 지운다. 그다음 개발 DB의 복원본을 HeatWave로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
 5. **CI/CD**: 지금 CI는 이미지를 빌드하지 않고 이미지는 서버에서 직접 빌드한다. GitHub Actions로 빌드해 레지스트리(GHCR)에 올리고 서버는 받기만 하는 방식을 권한다 **[추정]**. 서버 22번이 사용자 IP에만 열려 있어 GitHub가 SSH로 들어오는 방식은 막혀 있으므로, 서버가 새 이미지를 가져오는 방식을 우선 본다(클라우드에 묶이지 않는다).
 6. **서버 밖 백업**: HeatWave 무료 자동 백업이 1일치뿐이라 정기 덤프를 서버 밖 비공개 저장소에 둔다(개인정보가 들어 있어 암호화).
-7. **서버를 OCI로 옮기기**: 진행 중(I8). 남은 것은 서버 공인 IP를 예약 IP로 바꾸기, 이 브랜치로 서버 켜기, DNS의 `api` A 레코드 전환, 새 서버에서 3절의 HTTPS 첫 발급이다.
+7. **서버를 OCI로 옮기기**: 서버, DB, DNS, HTTPS까지 옮겼다(4절). 남은 것은 운영용 GitHub OAuth 앱과 Gemini 키(3번), 데이터 이전(4번), 이미지 올리기 확인이다.
 8. ~~무료 플랜과 크레딧이 끝나는 때(2027-02-11) 처리~~ OCI로 옮기고 AWS 자원을 지우기로 해서 끝났다(I8). 다음 날 AWS 결제 화면에서 남은 요금이 없는지 본다.
 9. **DB 연결 풀**: 옛 서버는 최대 30개(Hikari 기본값, 환경변수로 바뀔 수 있다)였고 지금은 드라이버 기본값 10개다. HeatWave 무료 DB의 최대 연결 수는 확인하지 못했다.
 10. **모니터링**: 옛 서비스에는 같은 서버에 Prometheus와 Grafana가 있었다(8절). `backend-plan.md` 12절에서 "로그·모니터링 스택은 하지 않는다"고 정했고, 서버가 뜬 뒤 메모리 여유를 보고 다시 정한다.
