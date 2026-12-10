@@ -201,7 +201,8 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - `.env`의 운영 값을 채우고(비밀값은 새로 만들고, GitHub 로그인과 Gemini 값은 임시 값 `todo`), `migrate deploy`로 HeatWave에 마이그레이션 2개를 적용했다.
 - `nginx.bootstrap.conf`로 켜서 nginx, api, redis, certbot이 모두 `Healthy`, 서버 안과 밖에서 `/api/v1/tags`와 캐시를 타지 않는 `/api/v1/posts/search`가 200이다. 클라우드 보안 목록, 서버 안 iptables, Docker 규칙을 모두 통과한다.
 - 서버 공인 IP를 예약 IP로 두고 가비아의 `api` A 레코드를 옮겼다. 3절의 첫 발급 절차(시험용 → 진짜 → HTTPS 전환)가 성공했고, 밖에서 https 200, http는 https로 301, 인증서는 Let's Encrypt(만료 2027-03-10), `renew --dry-run` 성공이다.
-- 이미지 올리기는 로그인이 필요해서 아직 시험하지 못했다(GitHub OAuth 값을 넣은 뒤).
+- 운영용 GitHub OAuth 앱과 Gemini 키를 `.env`에 넣고, 브라우저로 로그인이 되고 `me/role`이 응답한다.
+- 이미지 올리기: 빈 DB라 승인할 관리자가 없어서, 첫 로그인으로 생긴 내 계정(`PRE_REGISTER`)을 SQL로 `ADMIN`으로 바꿨다(사용자 승인, 사용자가 1명일 때만 바꾸는 조건). 브라우저에서 프로필 이미지 바꾸기가 200이고, 저장된 주소(`https://objectstorage.ap-osaka-1.oraclecloud.com/n/<네임스페이스>/b/gamza-bucket/o/profile-images/...`)가 `<img>`로 열린다. **데이터 이전 전에 이 시험용 사용자 행과 시험 이미지를 지운다(5절 4번).**
 
 **AWS 서버에서 HTTPS 첫 발급 절차 (2026-12-10, 사용자가 서버에서 실행한 결과)**
 
@@ -234,7 +235,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 1. **DB 인증서 확인(I4)**: RDS에서는 켰고(이슈 #92), HeatWave에서는 인증서에 접속 주소가 없어 끄고 암호화만 한다(이슈 #94). 첫 자동 점검 뒤 HeatWave 인증기관(`MySQL_Endpoint_CA`)이 바뀌지 않았으면 인증기관 고정(I4의 2번)을 다시 검토한다.
 2. **이미지**: 저장소는 OCI Object Storage로 정했다(I8). 복사해 둔 이미지(150/151장)를 `gamza-bucket`에 올리고, DB의 이미지 주소를 바꾼다(실제 DB 쓰기라 승인 후). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
 3. **공개 전에 임시 값 교체**: 서버 `.env`의 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`가 지금 임시 값(`todo`)이다. 운영용 GitHub OAuth 앱(콜백 `https://api.gamza.xyz/login/oauth2/code/github`)을 만들고 진짜 값으로 바꾼다.
-4. **데이터 이전**: 개발 DB의 복원본을 HeatWave로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
+4. **데이터 이전**: 먼저 시험용 사용자 행(2026-12-11 첫 로그인, `ADMIN`으로 바꿈)과 시험 이미지를 지운다. 그다음 개발 DB의 복원본을 HeatWave로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
 5. **CI/CD**: 지금 CI는 이미지를 빌드하지 않고 이미지는 서버에서 직접 빌드한다. GitHub Actions로 빌드해 레지스트리(GHCR)에 올리고 서버는 받기만 하는 방식을 권한다 **[추정]**. 서버 22번이 사용자 IP에만 열려 있어 GitHub가 SSH로 들어오는 방식은 막혀 있으므로, 서버가 새 이미지를 가져오는 방식을 우선 본다(클라우드에 묶이지 않는다).
 6. **서버 밖 백업**: HeatWave 무료 자동 백업이 1일치뿐이라 정기 덤프를 서버 밖 비공개 저장소에 둔다(개인정보가 들어 있어 암호화).
 7. **서버를 OCI로 옮기기**: 서버, DB, DNS, HTTPS까지 옮겼다(4절). 남은 것은 운영용 GitHub OAuth 앱과 Gemini 키(3번), 데이터 이전(4번), 이미지 올리기 확인이다.
