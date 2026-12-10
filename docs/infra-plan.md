@@ -196,6 +196,13 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 밖에서 `http://탄력적IP/v3/api-docs/all`이 JSON으로 열린다.
 - 메모리 2GB 서버에서 이미지 빌드가 끝난다(api 이미지 36.5초). 빌드 중 스왑 사용량은 보지 않았다.
 
+**OCI 서버 첫 배포와 HTTPS (2026-12-11, 사용자가 서버에서 실행한 결과, 이슈 #96 브랜치)**
+
+- `.env`의 운영 값을 채우고(비밀값은 새로 만들고, GitHub 로그인과 Gemini 값은 임시 값 `todo`), `migrate deploy`로 HeatWave에 마이그레이션 2개를 적용했다.
+- `nginx.bootstrap.conf`로 켜서 nginx, api, redis, certbot이 모두 `Healthy`, 서버 안과 밖에서 `/api/v1/tags`와 캐시를 타지 않는 `/api/v1/posts/search`가 200이다. 클라우드 보안 목록, 서버 안 iptables, Docker 규칙을 모두 통과한다.
+- 서버 공인 IP를 예약 IP로 두고 가비아의 `api` A 레코드를 옮겼다. 3절의 첫 발급 절차(시험용 → 진짜 → HTTPS 전환)가 성공했고, 밖에서 https 200, http는 https로 301, 인증서는 Let's Encrypt(만료 2027-03-10), `renew --dry-run` 성공이다.
+- 이미지 올리기는 로그인이 필요해서 아직 시험하지 못했다(GitHub OAuth 값을 넣은 뒤).
+
 **AWS 서버에서 HTTPS 첫 발급 절차 (2026-12-10, 사용자가 서버에서 실행한 결과)**
 
 - 3절의 절차대로 시험용(staging) 인증서 발급, 진짜 인증서 발급, HTTPS 설정으로 전환까지 성공했다.
@@ -230,7 +237,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 4. **데이터 이전**: 개발 DB의 복원본을 HeatWave로 옮긴다(`github_tokens`는 옮기지 않는다, 작업 사본은 삭제하고 비밀값은 새로 만든다). 옮긴 뒤 기준선을 표시한다(3절).
 5. **CI/CD**: 지금 CI는 이미지를 빌드하지 않고 이미지는 서버에서 직접 빌드한다. GitHub Actions로 빌드해 레지스트리(GHCR)에 올리고 서버는 받기만 하는 방식을 권한다 **[추정]**. 서버 22번이 사용자 IP에만 열려 있어 GitHub가 SSH로 들어오는 방식은 막혀 있으므로, 서버가 새 이미지를 가져오는 방식을 우선 본다(클라우드에 묶이지 않는다).
 6. **서버 밖 백업**: HeatWave 무료 자동 백업이 1일치뿐이라 정기 덤프를 서버 밖 비공개 저장소에 둔다(개인정보가 들어 있어 암호화).
-7. **서버를 OCI로 옮기기**: 진행 중(I8). 남은 것은 서버 공인 IP를 예약 IP로 바꾸기, 이 브랜치로 서버 켜기, DNS의 `api` A 레코드 전환, 새 서버에서 3절의 HTTPS 첫 발급이다.
+7. **서버를 OCI로 옮기기**: 서버, DB, DNS, HTTPS까지 옮겼다(4절). 남은 것은 운영용 GitHub OAuth 앱과 Gemini 키(3번), 데이터 이전(4번), 이미지 올리기 확인이다.
 8. ~~무료 플랜과 크레딧이 끝나는 때(2027-02-11) 처리~~ OCI로 옮기고 AWS 자원을 지우기로 해서 끝났다(I8). 다음 날 AWS 결제 화면에서 남은 요금이 없는지 본다.
 9. **DB 연결 풀**: 옛 서버는 최대 30개(Hikari 기본값, 환경변수로 바뀔 수 있다)였고 지금은 드라이버 기본값 10개다. HeatWave 무료 DB의 최대 연결 수는 확인하지 못했다.
 10. **모니터링**: 옛 서비스에는 같은 서버에 Prometheus와 Grafana가 있었다(8절). `backend-plan.md` 12절에서 "로그·모니터링 스택은 하지 않는다"고 정했고, 서버가 뜬 뒤 메모리 여유를 보고 다시 정한다.
