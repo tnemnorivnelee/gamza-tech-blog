@@ -1,0 +1,63 @@
+# main의 CI가 통과한 커밋으로 서버 이미지를 만들어 GHCR(GitHub의 이미지 저장소)에 올린다.
+# 배포는 여기서 하지 않는다. 서버의 apps/server/deploy/pull-deploy.sh가 몇 분마다 새 이미지를 받아 간다
+# (서버 SSH는 사용자 IP에만 열려 있어 GitHub가 들어갈 수 없다: docs/infra-plan.md I10).
+name: Deploy image
+
+on:
+  # CI 워크플로가 끝날 때마다 불린다. 아래 if가 main의 push에서 성공한 경우만 남긴다.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # 같은 커밋을 다시 올릴 때 Actions 화면에서 손으로 부른다. 시험하지 않은 브랜치가 latest가 되지 않게 아래 if가 main만 남긴다.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# 연달아 머지해도 올리는 순서가 섞이지 않게 하나씩 실행한다.
+concurrency:
+  group: deploy-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # 서버(OCI A1)와 같은 arm64 러너에서 빌드한다. 다른 CPU용을 흉내 내어 빌드하는 것보다 빠르다.
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/gamza-server
+      # workflow_run에서 github.sha는 main의 최신 커밋이라, CI가 실제로 시험한 커밋을 쓴다.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # 마이그레이션 이미지를 먼저 올린다. 서버가 그 사이에 받아 가도 새 DB 구조가 새 서버보다 먼저 준비된다.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          target: migrate
+          push: true
+          tags: ${{ env.IMAGE }}-migrate:latest,${{ env.IMAGE }}-migrate:${{ env.SHA }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          target: runtime
+          push: true
+          tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ env.SHA }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max

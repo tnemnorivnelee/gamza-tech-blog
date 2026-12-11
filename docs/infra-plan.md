@@ -126,6 +126,13 @@
 - **로컬 볼륨 올리기 [확인함]**: 26.10.0은 8.4 데이터를 바로 받지 않는다(`Cannot upgrade from 80413 to 261000 ... unless the source is the immediately preceding LTS`). 데이터는 건드리지 않고 시작 단계에서 멈춘다. 그래서 같은 볼륨을 `mysql:9.7.4`(LTS) 임시 컨테이너로 한 번 열어 올리고 정상 종료한 뒤, Compose를 26.10.0으로 다시 띄웠다(`90704` → `261000`). 올리기 전에 저장소 밖(사용자의 이전 데이터 폴더)에 덤프를 만들었다. 올린 뒤 행 수와 마이그레이션 기록이 그대로이고, `prisma migrate status`가 최신, 전체 시험 1854개가 건너뛴 것 없이 통과한다(실제 MySQL 시험 포함).
 - 운영 HeatWave가 점검 때 자동으로 올라가면 Compose와 CI의 번호도 따라 올린다. 같은 LTS 규칙 때문에 로컬은 LTS를 거쳐야 할 수 있다.
 
+### I10. 자동 배포는 GHCR 이미지 + 서버가 가져오기 (사용자 결정, 2026-12-11, 이슈 #100)
+
+- **흐름**: main에 머지 → CI 통과 → `deploy.yml`이 arm64 러너(`ubuntu-24.04-arm`)에서 migrate·runtime 이미지를 빌드해 GHCR에 올린다(`latest`와 커밋 해시 두 이름표) → 서버의 systemd 타이머가 2분마다 `pull-deploy.sh`를 부른다 → 저장소(`git pull`)와 두 이미지를 받아, 마지막으로 성공한 배포와 다르면 마이그레이션 → `up -d --wait`.
+- **이유**: 서버 SSH(22번)가 사용자 IP에만 열려 있어 GitHub가 들어올 수 없고, 열면 공격 면이 넓어진다. 서버가 나가서 가져오는 방식은 열 포트가 없고 클라우드에 묶이지 않는다. 비교한 안은 GitHub가 SSH로 들어와 배포(22번을 GitHub 주소 전체에 열어야 함), 서버에서 지금처럼 직접 빌드(A1에서 빌드가 느리고 빌드 중 메모리를 씀)였다.
+- **정한 것**: CI가 시험한 커밋(`workflow_run`의 `head_sha`)으로 빌드한다. migrate 이미지를 먼저 올려, 서버가 그 사이에 받아 가도 새 DB 구조가 새 서버보다 먼저 준비된다. 배포에 실패하면 상태 파일(`~/.gamza-deployed`)을 쓰지 않아 다음 회차에 다시 시도한다. 실행 중인 스크립트를 `git pull`이 바꿔도 깨지지 않게 본문을 함수에 넣었다. 받은 뒤 이름표가 떨어진 옛 이미지는 지운다.
+- **되돌리기**: 문제가 있는 커밋을 main에서 되돌리는(revert) PR을 머지한다. 급하면 서버에서 `docker pull ghcr.io/tnemnorivnelee/gamza-server:<예전 커밋 해시>` 뒤 `docker tag`로 `latest`에 붙이고 `up -d --no-build --wait`(다음 회차가 GHCR의 `latest`로 다시 바꾸므로 그 전에 타이머를 멈춘다: `sudo systemctl stop gamza-deploy.timer`).
+
 ## 3. 만든 것
 
 - 루트 `.dockerignore`: 허용 목록 방식. `.env`와 덤프가 이미지에 들어가지 않게 한다.
@@ -133,8 +140,12 @@
 - `apps/server/docker-compose.prod.yml`: nginx, api, redis, certbot, 그리고 부를 때만 만드는 migrate. 밖에 여는 포트는 nginx의 80과 443뿐이다.
 - `apps/server/nginx.conf`: HTTPS 설정. 80번은 확인 경로와 https 이동만 하고, 443번이 api로 넘겨준다. 요청 크기 안전선은 10MB다(파일 하나 3MB 규칙은 서버 코드가 지킨다).
 - `apps/server/nginx.bootstrap.conf`: 인증서를 처음 받을 때만 쓰는 설정(80번만).
+- `.github/workflows/deploy.yml`: CI를 통과한 main 커밋으로 이미지를 빌드해 GHCR에 올린다(I10).
+- `apps/server/deploy/`: 서버가 새 버전을 가져와 배포하는 `pull-deploy.sh`와 이를 2분마다 부르는 systemd 서비스·타이머(I10).
 
 설정값은 `apps/server/.env`에 둔다(이름은 `.env.example`). 서버는 운영 모드(`NODE_ENV=production`)로 켜지므로 아래 값이 모두 올바른 모양으로 채워져 있어야 시작한다(비어 있으면 시작할 때 검증에서 멈춘다): `DATABASE_URL`, `JWT_SECRET`, `GITHUB_TOKEN_ENCRYPTION_KEY`, `REDIS_PASSWORD`, `COOKIE_DOMAIN`, `GITHUB_REDIRECT_URI`, `S3_BUCKET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`. 명령은 저장소 루트에서 실행한다.
+
+평소에는 자동 배포가 아래 두 단계를 대신한다(I10). 자동 배포를 켜기 전이나 서버에서 직접 빌드할 때만 손으로 한다.
 
 ```bash
 # 1) 새 코드에 마이그레이션이 있으면 먼저 적용한다
@@ -142,6 +153,24 @@ docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate
 # 2) 서버를 올리거나 바꾼다
 docker compose -f apps/server/docker-compose.prod.yml up -d --build --wait
 ```
+
+### 자동 배포 켜기 (서버에서 처음 한 번)
+
+`deploy.yml`이 main에서 한 번 성공해 GHCR에 이미지가 있어야 한다. GHCR 패키지는 처음 만들어질 때 비공개라서, 서버가 받으려면 패키지를 공개로 바꾸거나 서버에서 GHCR에 로그인한다(5절 5번).
+
+```bash
+cd ~/gamza-tech-blog && git pull --ff-only
+# systemd에는 SSH 키가 없어서 저장소 주소가 https://여야 타이머의 git pull이 된다
+git remote get-url origin
+sudo cp apps/server/deploy/gamza-deploy.service apps/server/deploy/gamza-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+# 첫 회차를 직접 돌려 본다. 서버에서 빌드한 이미지가 GHCR 이미지로 바뀌며 한 번 배포된다
+sudo systemctl start gamza-deploy.service && journalctl -u gamza-deploy -n 30 --no-pager
+# 성공했으면 타이머를 켠다(재부팅 뒤에도 켜진다)
+sudo systemctl enable --now gamza-deploy.timer && systemctl list-timers gamza-deploy.timer
+```
+
+기록은 `journalctl -u gamza-deploy -f`로 본다. 바뀐 것이 없는 회차는 아무것도 적지 않는다.
 
 덤프를 새 DB에 복원했는데 `_prisma_migrations` 표가 없으면, 처음 한 번은 기준선을 먼저 표시한다 **[미검증: 컨테이너에서 실행해 보지 않았다]**.
 
@@ -250,7 +279,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 2. **이미지**: 올리기와 DB 주소 바꾸기는 끝났다(4절). 프론트의 `next.config.ts`(이미지 허용 주소)는 별도 이슈와 PR로, 승인 후에 바꾼다.
 3. ~~공개 전에 임시 값 교체~~ 운영용 GitHub OAuth 앱과 Gemini 키를 넣었다(4절). Gemini 실제 호출은 아직 시험하지 않았다(호출마다 승인).
 4. ~~데이터 이전~~ 끝났다(4절). 개발 DB 덤프(MySQL 올리기 전, I9)는 사용자의 이전 데이터 폴더에 있고 회원 개인정보가 들어 있으니, 필요 없어지면 지운다.
-5. **CI/CD**: 지금 CI는 이미지를 빌드하지 않고 이미지는 서버에서 직접 빌드한다. GitHub Actions로 빌드해 레지스트리(GHCR)에 올리고 서버는 받기만 하는 방식을 권한다 **[추정]**. 서버 22번이 사용자 IP에만 열려 있어 GitHub가 SSH로 들어오는 방식은 막혀 있으므로, 서버가 새 이미지를 가져오는 방식을 우선 본다(클라우드에 묶이지 않는다).
+5. **CD**: 방식을 정하고 만들었다(I10). 머지 뒤 남은 것: `deploy.yml`의 첫 실행 확인, GHCR 패키지 접근 방식(공개로 바꾸기 또는 서버에서 읽기 전용 토큰으로 로그인, 사용자가 정한다), 서버에서 켜기(3절), 작은 변경을 머지해 자동으로 바뀌는지 확인.
 6. **서버 밖 백업**: HeatWave 무료 자동 백업이 1일치뿐이라 정기 덤프를 서버 밖 비공개 저장소에 둔다(개인정보가 들어 있어 암호화).
 7. ~~서버를 OCI로 옮기기~~ 서버, DB, DNS, HTTPS, 로그인, 데이터와 이미지까지 옮겼다(4절).
 8. ~~무료 플랜과 크레딧이 끝나는 때(2027-02-11) 처리~~ OCI로 옮기고 AWS 자원을 지우기로 해서 끝났다(I8). 다음 날 AWS 결제 화면에서 남은 요금이 없는지 본다.
@@ -269,6 +298,8 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - api의 생존 확인은 DB와 Redis를 보지 않는다.
 - Redis 데이터(로그인 토큰)가 재시작 뒤에 남는지는 확인하지 않았다.
 - 서버 `.env`의 값은 서버에만 있다.
+- 자동 배포가 실패해도 알려 주는 곳이 없다(`journalctl -u gamza-deploy`에만 남고 2분마다 다시 시도한다). CI가 실패한 main 커밋도 `git pull`로 Compose·nginx 설정은 서버에 들어온다(이미지는 바뀌지 않는다).
+- 배포하는 동안 api 컨테이너를 새로 만드는 몇 초 사이 요청이 실패할 수 있다(서버 한 대).
 
 ## 7. 서버 만드는 순서 (AWS, 사용자가 직접) — 2026-12-11부터 지우는 중이다. 기록으로 남긴다
 
