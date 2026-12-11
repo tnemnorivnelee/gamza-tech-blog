@@ -10,7 +10,7 @@
 - `docs/infra-notes.md`: 코드에 드러나지 않는 인프라 사실(도메인, 서버, 팀원 합의)
 - `docs/infra-plan.md`: 배포 구성과 인프라 결정, 남은 일
 - `docs/porting-principle.md`: 1차(이식) 때 쓴 이식 원칙. 지금은 규칙이 아니라 기록
-- `AGENTS.md`: 작업 규칙과 AI 도구용 지침 (`CLAUDE.md`는 이것을 불러옵니다)
+- `AGENTS.md`: 두 앱 공통 작업 규칙과 AI 도구용 지침. 앱별 규칙은 `apps/server/AGENTS.md`, `apps/web/AGENTS.md` (각 폴더의 `CLAUDE.md`는 같은 폴더의 `AGENTS.md`를 불러옵니다)
 
 ## 개발
 
@@ -48,4 +48,4 @@ AWS 구성과 결정, 서버 만드는 순서, 남은 일은 `docs/infra-plan.md
 
 - `.env`, DB 덤프(`*.sql`, `*.dump` 등)는 커밋하지 않습니다. 덤프에 개인정보가 있습니다.
 - 작업은 Issue → Branch(`<type>/<이슈번호>-<설명>`) → PR 순서로 합니다. 커밋 메시지는 한국어로 씁니다.
-- 자세한 규칙은 `AGENTS.md`(코딩·시험 규칙, 절대 하지 않는 것)를 봅니다.
+- 자세한 규칙은 루트 `AGENTS.md`(공통 규칙, 절대 하지 않는 것)와 각 앱의 `AGENTS.md`(코딩·시험 규칙)를 봅니다.

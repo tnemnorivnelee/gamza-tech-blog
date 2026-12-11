@@ -35,22 +35,20 @@ apps/server/docker-compose.dev.yml
 
 ## Commands
 
-Use yarn (v1) only. The Node version is pinned in `.nvmrc`; run `fnm use`.
+Run from the repository root (installation and Node version: root `AGENTS.md`). The root scripts target this app.
 
 ```
-yarn install --frozen-lockfile
 yarn dev          # start the server in watch mode
 yarn lint         # oxlint, type-aware (oxlint-tsgolint)
 yarn typecheck    # tsc --noEmit (also covers test/)
 yarn test         # vitest run
 yarn build        # nest build
-yarn dev:web      # start the frontend (Next.js) dev server
-yarn workspace gamza-tech-blog-front <lint|test|build>   # frontend checks (CI runs these in the web job)
+yarn dev:local    # start MySQL, Redis and the fake S3 (docker-compose.dev.yml), then the server
 ```
 
-Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass (the root scripts cover `apps/server`). A change under `apps/web` must also pass the frontend `lint`, `test`, and `build`. CI runs both sets.
+Before opening a PR that touches `apps/server`, `lint`, `typecheck`, `test`, and `build` must all pass; CI runs them in the `check` job.
 
-`yarn install` installs a pre-commit hook (husky + lint-staged). On `git commit` it formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. Under `apps/web` it runs prettier and eslint (`--max-warnings=0`) on staged files, as the old frontend hook did; the old pre-push test hook was dropped because CI runs the tests. `yarn workspace @gamza/server format` formats everything. CI does not check formatting. The hook runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default.
+On `git commit` the pre-commit hook formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. `yarn workspace @gamza/server format` formats everything.
 
 ## Coding rules
 

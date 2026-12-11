@@ -1,6 +1,8 @@
 # Repository Guidelines
 
-This repository rebuilds the GamzaTechBlog backend with NestJS so that it serves the same API contract as the old Spring backend. It is a yarn-workspaces monorepo: `apps/server` (NestJS backend) and `apps/web` (Next.js frontend, moved here with its full history from `potato-club/GamzaTechBlog-front` on 2026-12-11). Work inside `apps/web` also follows `apps/web/AGENTS.md` and `apps/web/CLAUDE.md`; this file wins where they conflict.
+GamzaTechBlog as a yarn-workspaces monorepo: `apps/server` is the NestJS backend that replaced the old Spring backend with the same API contract, and `apps/web` is the Next.js frontend (moved here with its full history from `potato-club/GamzaTechBlog-front` on 2026-12-11).
+
+This file holds the rules shared by both apps. Each app adds its own rules in `apps/server/AGENTS.md` and `apps/web/AGENTS.md` (each `CLAUDE.md` imports its `AGENTS.md`). Where an app file and this file conflict, this file wins.
 
 `docs/backend-plan.md` (Korean) is the source of truth for decisions, structure, and milestones. Read the relevant sections before starting a task. `docs/infra-notes.md` (Korean) records infrastructure facts that are not visible in code. Keep progress and status in those docs, not in this file.
 
@@ -9,15 +11,15 @@ This repository rebuilds the GamzaTechBlog backend with NestJS so that it serves
 Before writing code, walk this ladder. Stop at the first answer that works.
 
 1. Does this need to exist? No: skip it.
-2. Already in this codebase (`common/`, an existing module)? Reuse it.
-3. Node standard library or a NestJS built-in? Use it.
+2. Already in this codebase (a shared module, component, or helper)? Reuse it.
+3. Standard library or a framework built-in (Node, NestJS, React, Next.js)? Use it.
 4. Installed dependency? Use it.
 5. Only then: write the minimum that works.
 
 - KISS: boring code beats clever code.
 - Do not add helpers, wrappers, or config options "for later".
 - WET > DRY (write it twice before abstracting): extract only when three or more call sites want the same behavior, not merely similar code. A shared abstraction couples callers whose needs diverge, and duplication is cheaper than the wrong abstraction.
-- Validate at trust boundaries (request DTOs, environment variables), not for states that cannot happen.
+- Validate at trust boundaries (request DTOs, form input, environment variables), not for states that cannot happen.
 - Fix root causes, not symptoms.
 - Offer a more advanced option only for core logic, repeated patterns, performance-critical work, or security.
 
@@ -26,7 +28,7 @@ Before writing code, walk this ladder. Stop at the first answer that works.
 - Talk to the maintainer in Korean.
 - The maintainer is a frontend developer who is new to backend work. Map backend concepts to frontend experience first. Keep explanations short, spell out terms on first use, and avoid dense tables and abbreviations. If asked to explain again, start over with an analogy and a small example instead of repeating the same text.
 - Decide technical questions one area at a time. Compare at least three options against this project's verified constraints, recommend one, and let the maintainer decide. Do not implement an undecided choice. Label unverified numbers as estimates, and ask when you do not know.
-- Propose before acting on anything beyond what was asked: moving or splitting files, renaming, restructuring. Treat renaming and restructuring as separate requests. Clearly instructed implementation can proceed directly.
+- Propose before acting on anything beyond what was asked: moving or splitting files, renaming, restructuring. Treat renaming and restructuring as separate requests. Clearly instructed implementation can proceed directly. Stay inside the task: for example, do not change styling or layout while fixing logic unless asked.
 - This project is for learning and a portfolio. Be able to explain why each choice was made.
 
 ## Languages
@@ -43,6 +45,20 @@ apps/web/             Next.js frontend; rules in apps/web/AGENTS.md
 docs/                 backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md,
                       porting-principle.md (Phase 1 porting rules, kept as a record only; not a current rule)
 ```
+
+## Commands
+
+Use yarn (v1) only, from the repository root. The Node version is pinned in `.nvmrc`; run `fnm use`.
+
+```
+yarn install --frozen-lockfile   # installs both apps and the pre-commit hook
+yarn dev                         # server in watch mode
+yarn dev:web                     # frontend dev server
+```
+
+Before opening a PR, the checks of every app the change touches must pass: `lint`, `typecheck`, `test`, `build` for `apps/server` (the root scripts), and `lint`, `test`, `build` for `apps/web`. CI runs both sets (`check` and `web` jobs). Each app's `AGENTS.md` lists its commands.
+
+The pre-commit hook (husky + lint-staged) formats and lints staged files of each app. It runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default. CI does not check formatting.
 
 ## Git workflow (required)
 
