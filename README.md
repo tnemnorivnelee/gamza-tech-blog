@@ -5,7 +5,7 @@
 ## 구조
 
 - `apps/server`: NestJS API 서버
-- `apps/web`: 프론트엔드 (예정). 지금은 `potato-club/GamzaTechBlog-front`에서 따로 운영합니다.
+- `apps/web`: 프론트엔드(Next.js). 2026-12-11 `potato-club/GamzaTechBlog-front`에서 커밋 기록째 옮겼습니다. 운영 배포(Vercel)는 아직 옛 저장소에서 합니다.
 - `docs/backend-plan.md`: 구현 계획과 결정 이유
 - `docs/infra-notes.md`: 코드에 드러나지 않는 인프라 사실(도메인, 서버, 팀원 합의)
 - `docs/infra-plan.md`: 배포 구성과 인프라 결정, 남은 일

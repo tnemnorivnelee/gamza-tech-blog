@@ -14,7 +14,8 @@
     "build": "yarn workspace @gamza/server build",
     "lint": "yarn workspace @gamza/server lint",
     "typecheck": "yarn workspace @gamza/server typecheck",
-    "test": "yarn workspace @gamza/server test"
+    "test": "yarn workspace @gamza/server test",
+    "dev:web": "yarn workspace gamza-tech-blog-front dev"
   },
   "devDependencies": {
     "husky": "^9.1.7",
@@ -24,6 +25,13 @@
     "apps/server/**/*.{ts,mjs}": [
       "yarn workspace @gamza/server prettier --write",
       "yarn workspace @gamza/server oxlint"
+    ],
+    "apps/web/**/*.{ts,tsx}": [
+      "yarn workspace gamza-tech-blog-front prettier --write",
+      "yarn workspace gamza-tech-blog-front eslint --fix --max-warnings=0 --no-warn-ignored"
+    ],
+    "apps/web/**/*.{js,jsx,json,css,md}": [
+      "yarn workspace gamza-tech-blog-front prettier --write"
     ]
   }
 }

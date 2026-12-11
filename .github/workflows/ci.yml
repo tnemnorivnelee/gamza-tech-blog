@@ -71,3 +71,20 @@ jobs:
         env:
           DATABASE_URL: mysql://root@127.0.0.1:3306/gamza
       - run: yarn build
+
+  # 프론트(apps/web). 옛 프론트 저장소 CI의 lint·test·build를 그대로 옮겼다. Node는 루트 .nvmrc(24)를 같이 쓴다.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn workspace gamza-tech-blog-front lint
+      # MSW(가짜 API 서버) 설정을 건너뛰는 옛 CI 설정 그대로.
+      - run: yarn workspace gamza-tech-blog-front test --ci --passWithNoTests
+        env:
+          JEST_SKIP_MSW: true
+      - run: yarn workspace gamza-tech-blog-front build

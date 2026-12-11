@@ -21,3 +21,6 @@ dumps/
 
 # Prisma가 생성하는 클라이언트(prisma generate). 커밋하지 않는다.
 apps/server/src/infra/prisma/generated/
+
+# 개인 도구 설정(프론트에서 커밋돼 있던 것). 기록에는 남고, 이후로는 추적하지 않는다.
+.claude/settings.local.json
