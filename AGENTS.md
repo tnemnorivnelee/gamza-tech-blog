@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-GamzaTechBlog as a yarn-workspaces monorepo: `apps/server` is the NestJS backend that replaced the old Spring backend with the same API contract, and `apps/web` is the Next.js frontend (moved here with its full history from `potato-club/GamzaTechBlog-front` on 2026-12-11).
+GamzaTechBlog as a pnpm-workspaces monorepo: `apps/server` is the NestJS backend that replaced the old Spring backend with the same API contract, and `apps/web` is the Next.js frontend (moved here with its full history from `potato-club/GamzaTechBlog-front` on 2026-12-11).
 
 This file holds the rules shared by both apps. Each app adds its own rules in `apps/server/AGENTS.md` and `apps/web/AGENTS.md` (each `CLAUDE.md` imports its `AGENTS.md`). Where an app file and this file conflict, this file wins.
 
@@ -48,12 +48,12 @@ docs/                 backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-pl
 
 ## Commands
 
-Use yarn (v1) only, from the repository root. The Node version is pinned in `.nvmrc`; run `fnm use`.
+Use pnpm only, from the repository root. The pnpm version is pinned by `packageManager` in the root `package.json`, the Node version by `.nvmrc` (run `fnm use`). Workspaces and the allow-list of dependency install scripts (`allowBuilds`) live in `pnpm-workspace.yaml`. pnpm lets each app import only what its own `package.json` declares: add a missing package to that app instead of relying on another app's dependency.
 
 ```
-yarn install --frozen-lockfile   # installs both apps and the pre-commit hook
-yarn dev                         # server in watch mode
-yarn dev:web                     # frontend dev server
+pnpm install --frozen-lockfile   # installs both apps and the pre-commit hook
+pnpm dev                         # server in watch mode
+pnpm dev:web                     # frontend dev server
 ```
 
 Before opening a PR, the checks of every app the change touches must pass: `lint`, `typecheck`, `test`, `build` for `apps/server` (the root scripts), and `lint`, `test`, `build` for `apps/web`. CI runs both sets (`check` and `web` jobs). Each app's `AGENTS.md` lists its commands.

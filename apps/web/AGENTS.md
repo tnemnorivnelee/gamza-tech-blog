@@ -47,14 +47,14 @@ The browser never calls the backend directly. Follow `docs/bff-boundary-rules.md
 
 ## Commands
 
-Run from the repository root (one `yarn.lock`, Node from the root `.nvmrc`):
+Run from the repository root (one `pnpm-lock.yaml`, Node from the root `.nvmrc`):
 
 ```
-yarn dev:web                                         # next dev
-yarn workspace gamza-tech-blog-front lint            # eslint src
-yarn workspace gamza-tech-blog-front test            # jest
-yarn workspace gamza-tech-blog-front build           # next build
-yarn workspace gamza-tech-blog-front gen:api         # regenerate src/generated/api
+pnpm dev:web                                          # next dev
+pnpm --filter gamza-tech-blog-front lint            # eslint src
+pnpm --filter gamza-tech-blog-front test            # jest
+pnpm --filter gamza-tech-blog-front build           # next build
+pnpm --filter gamza-tech-blog-front gen:api         # regenerate src/generated/api
 ```
 
 Before opening a PR that touches `apps/web`, `lint`, `test`, and `build` must pass; CI runs them in the `web` job. The pre-commit hook runs prettier and eslint (`--max-warnings=0`) on staged files under `apps/web`.

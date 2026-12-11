@@ -31,6 +31,7 @@
 - **안 3. 지금 프론트 레포를 `apps/web` + `apps/server`로 재구성한다.** 가장 완전한 경험이지만 운영 사이트의 배포 경로를 바꾼다: Vercel Root Directory, `sync-to-fork.yml`의 force push(백엔드 코드도 개인 포크로 나간다), 파일 이동에 따른 `git blame`과 이슈·PR 흐름, CLAUDE.md 경로. blog.gamza.xyz를 막 연결한 시점이라 위험이 가장 크다.
 
 - 도구는 yarn 워크스페이스만 쓰고, turbo/nx는 앱이 둘이 된 뒤에 도입을 검토한다. [제안]
+- **패키지 매니저: pnpm** [확정, 2026-12-11 사용자 선택, 이슈 #114]. 후보는 yarn v1 유지, pnpm, bun이었다. 사이드 프로젝트에서 설치 속도·디스크 차이는 체감이 작다고 보고, 선택 이유는 yarn v1이 개발이 끝난 버전이라는 점, 엄격한 의존성(각 앱이 자기 `package.json`에 적은 것만 import), 다음 정합성 작업에 쓸 catalog(공통 버전 한 곳 관리)다. bun은 Node 24 고정과 NestJS·Prisma·jest 조합 검증 부담으로 뺐다. `pnpm import`로 yarn.lock의 버전을 그대로 옮겼고, 엄격 모드에서 드러난 유령 의존성 6개(서버 `vite`, 프론트 `katex`·`@eslint/js`·`@next/eslint-plugin-next`·`globals`·`typescript-eslint`)를 각 앱에 적었다. 의존성 설치 스크립트는 `pnpm-workspace.yaml`의 `allowBuilds`로 Prisma만 허용한다. 전환 전후 수치는 PR에 적는다.
 
 **프론트 이동** [진행, 2026-12-11 사용자 선택]: 1차가 끝나 프론트를 `apps/web`로 옮긴다. 결정은 셋으로 나눠 하나씩 정한다.
 
