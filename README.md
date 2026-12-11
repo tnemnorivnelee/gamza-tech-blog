@@ -9,6 +9,7 @@
 - `docs/backend-plan.md`: 구현 계획과 결정 이유
 - `docs/infra-notes.md`: 코드에 드러나지 않는 인프라 사실(도메인, 서버, 팀원 합의)
 - `docs/infra-plan.md`: 배포 구성과 인프라 결정, 남은 일
+- `docs/porting-principle.md`: 1차(이식) 때 쓴 이식 원칙. 지금은 규칙이 아니라 기록
 - `AGENTS.md`: 작업 규칙과 AI 도구용 지침 (`CLAUDE.md`는 이것을 불러옵니다)
 
 ## 개발

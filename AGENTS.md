@@ -60,7 +60,8 @@ apps/server/contract/front-contract.json
                      apps/server/scripts/extract-contract.mjs <frontend>/src/generated/api
 apps/server/docker-compose.dev.yml
                      local MySQL and Redis, plus a fake S3 (Adobe S3Mock), for development; reads secrets from apps/server/.env
-docs/                backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md
+docs/                backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md,
+                     porting-principle.md (Phase 1 porting rules, kept as a record only; not a current rule)
 ```
 
 ## Commands
