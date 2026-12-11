@@ -126,5 +126,5 @@ Never:
 Ask first:
 
 - Creating repositories, servers, or cloud resources; changing domains or DNS; sending content to an external service; publishing anything publicly.
-- Anything touching the old `potato-club/GamzaTechBlog-front` repository or the Vercel project. The live site still deploys from there until the deploy move is decided.
+- Anything touching the old `potato-club/GamzaTechBlog-front` repository or the Vercel project settings. The live frontend deploys from `apps/web` of this repository through Vercel (Root Directory `apps/web`).
 - Anything touching `tnemnorivnelee/GamzaTechBlog`. It is the post-storage repository (probably the old auto-commit target), not this project.
