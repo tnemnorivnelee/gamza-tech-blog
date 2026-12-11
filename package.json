@@ -1,21 +1,19 @@
 {
   "name": "gamza-tech-blog",
   "private": true,
-  "workspaces": [
-    "apps/*"
-  ],
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24.15.0 <25"
   },
   "scripts": {
     "prepare": "husky",
-    "dev": "yarn workspace @gamza/server start:dev",
-    "dev:local": "docker compose -f apps/server/docker-compose.dev.yml up --wait && yarn dev",
-    "build": "yarn workspace @gamza/server build",
-    "lint": "yarn workspace @gamza/server lint",
-    "typecheck": "yarn workspace @gamza/server typecheck",
-    "test": "yarn workspace @gamza/server test",
-    "dev:web": "yarn workspace gamza-tech-blog-front dev"
+    "dev": "pnpm --filter @gamza/server start:dev",
+    "dev:local": "docker compose -f apps/server/docker-compose.dev.yml up --wait && pnpm dev",
+    "build": "pnpm --filter @gamza/server build",
+    "lint": "pnpm --filter @gamza/server lint",
+    "typecheck": "pnpm --filter @gamza/server typecheck",
+    "test": "pnpm --filter @gamza/server test",
+    "dev:web": "pnpm --filter gamza-tech-blog-front dev"
   },
   "devDependencies": {
     "husky": "^9.1.7",
@@ -23,15 +21,15 @@
   },
   "lint-staged": {
     "apps/server/**/*.{ts,mjs}": [
-      "yarn workspace @gamza/server prettier --write",
-      "yarn workspace @gamza/server oxlint"
+      "pnpm --filter @gamza/server exec prettier --write",
+      "pnpm --filter @gamza/server exec oxlint"
     ],
     "apps/web/**/*.{ts,tsx}": [
-      "yarn workspace gamza-tech-blog-front prettier --write",
-      "yarn workspace gamza-tech-blog-front eslint --fix --max-warnings=0 --no-warn-ignored"
+      "pnpm --filter gamza-tech-blog-front exec prettier --write",
+      "pnpm --filter gamza-tech-blog-front exec eslint --fix --max-warnings=0 --no-warn-ignored"
     ],
     "apps/web/**/*.{js,jsx,json,css,md}": [
-      "yarn workspace gamza-tech-blog-front prettier --write"
+      "pnpm --filter gamza-tech-blog-front exec prettier --write"
     ]
   }
 }
