@@ -3,8 +3,8 @@
 **
 
 !package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
+!bun.lock
+!bunfig.toml
 !apps/server/package.json
 !apps/server/prisma.config.ts
 !apps/server/prisma

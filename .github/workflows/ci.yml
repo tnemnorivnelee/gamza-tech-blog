@@ -50,45 +50,47 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v7
-      # pnpm 버전은 루트 package.json의 packageManager에서 읽는다. setup-node보다 먼저 있어야 pnpm 캐시를 쓸 수 있다.
-      - uses: pnpm/action-setup@v6
+      # [측정용] bun은 패키지 매니저로만 쓰고 실행은 Node(.nvmrc)로 한다.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       # 설치할 때 postinstall이 Prisma 클라이언트를 만든다(생성물은 커밋하지 않는다).
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # 마이그레이션 확인: 빈 MySQL에 마이그레이션을 적용한 결과가 schema.prisma와 같은지 본다(--exit-code: 차이가 있으면 실패).
       # schema.prisma만 고치고 마이그레이션을 빠뜨리는 실수를 막는다. 비밀번호 없는 일회용 DB라서 주소에 비밀이 없다.
-      - run: pnpm --filter @gamza/server prisma migrate deploy
+      - run: cd apps/server && node_modules/.bin/prisma migrate deploy
         env:
           DATABASE_URL: mysql://root@127.0.0.1:3306/gamza
-      - run: pnpm --filter @gamza/server prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - run: cd apps/server && node_modules/.bin/prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
         env:
           DATABASE_URL: mysql://root@127.0.0.1:3306/gamza
-      - run: pnpm lint
-      - run: pnpm typecheck
+      - run: bun run lint
+      - run: bun run typecheck
       # 사용자 저장소 시험이 위 MySQL(마이그레이션 적용된 gamza)에 붙는다. 못 붙으면 CI에서는 실패한다(건너뛰지 않는다).
-      - run: pnpm test
+      - run: bun run test
         env:
           DATABASE_URL: mysql://root@127.0.0.1:3306/gamza
-      - run: pnpm build
+      - run: bun run build
 
   # 프론트(apps/web). 옛 프론트 저장소 CI의 lint·test·build를 그대로 옮겼다. Node는 루트 .nvmrc(24)를 같이 쓴다.
   web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # pnpm 버전은 루트 package.json의 packageManager에서 읽는다. setup-node보다 먼저 있어야 pnpm 캐시를 쓸 수 있다.
-      - uses: pnpm/action-setup@v6
+      # [측정용] bun은 패키지 매니저로만 쓰고 실행은 Node(.nvmrc)로 한다.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter gamza-tech-blog-front lint
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter gamza-tech-blog-front lint
       # MSW(가짜 API 서버) 설정을 건너뛰는 옛 CI 설정 그대로.
-      - run: pnpm --filter gamza-tech-blog-front test --ci --passWithNoTests
+      - run: bun run --filter gamza-tech-blog-front test --ci --passWithNoTests
         env:
           JEST_SKIP_MSW: true
-      - run: pnpm --filter gamza-tech-blog-front build
+      - run: bun run --filter gamza-tech-blog-front build

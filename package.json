@@ -1,19 +1,20 @@
 {
   "name": "gamza-tech-blog",
   "private": true,
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "bun@1.4.3",
+  "workspaces": ["apps/*"],
   "engines": {
     "node": ">=24.15.0 <25"
   },
   "scripts": {
     "prepare": "husky",
-    "dev": "pnpm --filter @gamza/server start:dev",
-    "dev:local": "docker compose -f apps/server/docker-compose.dev.yml up --wait && pnpm dev",
-    "build": "pnpm --filter @gamza/server build",
-    "lint": "pnpm --filter @gamza/server lint",
-    "typecheck": "pnpm --filter @gamza/server typecheck",
-    "test": "pnpm --filter @gamza/server test",
-    "dev:web": "pnpm --filter gamza-tech-blog-front dev"
+    "dev": "bun run --filter @gamza/server start:dev",
+    "dev:local": "docker compose -f apps/server/docker-compose.dev.yml up --wait && bun run dev",
+    "build": "bun run --filter @gamza/server build",
+    "lint": "bun run --filter @gamza/server lint",
+    "typecheck": "bun run --filter @gamza/server typecheck",
+    "test": "bun run --filter @gamza/server test",
+    "dev:web": "bun run --filter gamza-tech-blog-front dev"
   },
   "devDependencies": {
     "husky": "^9.1.7",
@@ -31,5 +32,9 @@
     "apps/web/**/*.{js,jsx,json,css,md}": [
       "pnpm --filter gamza-tech-blog-front exec prettier --write"
     ]
-  }
+  },
+  "trustedDependencies": [
+    "prisma",
+    "@prisma/engines"
+  ]
 }
