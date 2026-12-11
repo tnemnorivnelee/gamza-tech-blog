@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-This repository rebuilds the GamzaTechBlog backend with NestJS so that it serves the same API contract as the old Spring backend. It is a yarn-workspaces monorepo. The Next.js frontend still lives in `potato-club/GamzaTechBlog-front` and moves in later as `apps/web`.
+This repository rebuilds the GamzaTechBlog backend with NestJS so that it serves the same API contract as the old Spring backend. It is a yarn-workspaces monorepo: `apps/server` (NestJS backend) and `apps/web` (Next.js frontend, moved here with its full history from `potato-club/GamzaTechBlog-front` on 2026-12-11). Work inside `apps/web` also follows `apps/web/AGENTS.md` and `apps/web/CLAUDE.md`; this file wins where they conflict.
 
 `docs/backend-plan.md` (Korean) is the source of truth for decisions, structure, and milestones. Read the relevant sections before starting a task. `docs/infra-notes.md` (Korean) records infrastructure facts that are not visible in code. Keep progress and status in those docs, not in this file.
 
@@ -57,9 +57,10 @@ apps/server/test/    tests that start an HTTP app (contract/, error/, e2e/); sup
                      and the fake Redis for service specs (fake-redis.ts)
 apps/server/contract/front-contract.json
                      snapshot of the frontend's generated client; regenerate with
-                     apps/server/scripts/extract-contract.mjs <frontend>/src/generated/api
+                     apps/server/scripts/extract-contract.mjs apps/web/src/generated/api
 apps/server/docker-compose.dev.yml
                      local MySQL and Redis, plus a fake S3 (Adobe S3Mock), for development; reads secrets from apps/server/.env
+apps/web/            Next.js frontend (own docs/, AGENTS.md, CLAUDE.md kept as written; jest, eslint, prettier)
 docs/                backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md,
                      porting-principle.md (Phase 1 porting rules, kept as a record only; not a current rule)
 ```
@@ -75,11 +76,13 @@ yarn lint         # oxlint, type-aware (oxlint-tsgolint)
 yarn typecheck    # tsc --noEmit (also covers test/)
 yarn test         # vitest run
 yarn build        # nest build
+yarn dev:web      # start the frontend (Next.js) dev server
+yarn workspace gamza-tech-blog-front <lint|test|build>   # frontend checks (CI runs these in the web job)
 ```
 
-Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass. CI runs the same four.
+Before opening a PR, `lint`, `typecheck`, `test`, and `build` must all pass (the root scripts cover `apps/server`). A change under `apps/web` must also pass the frontend `lint`, `test`, and `build`. CI runs both sets.
 
-`yarn install` installs a pre-commit hook (husky + lint-staged). On `git commit` it formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. `yarn workspace @gamza/server format` formats everything. CI does not check formatting. The hook runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default.
+`yarn install` installs a pre-commit hook (husky + lint-staged). On `git commit` it formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. Under `apps/web` it runs prettier and eslint (`--max-warnings=0`) on staged files, as the old frontend hook did; the old pre-push test hook was dropped because CI runs the tests. `yarn workspace @gamza/server format` formats everything. CI does not check formatting. The hook runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default.
 
 ## Coding rules
 
@@ -119,10 +122,9 @@ Never:
 - Restore the old `github_tokens` table (plain-text OAuth tokens). The DB dump contains member personal data: delete working copies after restoring, and rotate the JWT secret, DB password, and storage keys after recovery.
 - Run code from the cloned old repository or any other third-party repository. Read it only.
 - Press payment or upgrade buttons in cloud consoles, or create extra cloud resources.
-- Run `yarn gen:api` in the frontend before the new backend is running: the dead old URL would overwrite `src/generated/api`.
 
 Ask first:
 
 - Creating repositories, servers, or cloud resources; changing domains or DNS; sending content to an external service; publishing anything publicly.
-- Changing the frontend repository. It needs its own issue and PR; see section 15 of `docs/backend-plan.md`.
+- Anything touching the old `potato-club/GamzaTechBlog-front` repository or the Vercel project. The live site still deploys from there until the deploy move is decided.
 - Anything touching `tnemnorivnelee/GamzaTechBlog`. It is the post-storage repository (probably the old auto-commit target), not this project.

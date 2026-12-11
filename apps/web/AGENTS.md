@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+> **Monorepo note (2026-12-11).** This frontend moved with its full history from `potato-club/GamzaTechBlog-front` into `apps/web` of `tnemnorivnelee/gamza-tech-blog`. The rest of this file is kept as written. Where it conflicts, the root `AGENTS.md` wins: issues, branches and PRs live in this repository; install with `yarn` at the repository root (one `yarn.lock`, Node from the root `.nvmrc`); run app commands here with `yarn <script>` or from the root with `yarn workspace gamza-tech-blog-front <script>`. Issue and PR numbers such as `#175` in older commits and docs refer to the old repository.
+
 ## Project Structure & Module Organization
 
 `src/app` contains App Router pages, layouts, and route handlers. Put domain logic in `src/features/<domain>` such as `src/features/auth` or `src/features/posts`. Shared UI belongs in `src/components/{ui,shared,dynamic}`, reusable utilities in `src/lib`, hooks in `src/hooks`, and provider/context setup in `src/providers` and `src/contexts`. Generated API clients live in `src/generated/api`; regenerate them instead of hand-editing when possible. Static assets are in `public/`, scripts in `scripts/`, and long-form project docs in `docs/`.
