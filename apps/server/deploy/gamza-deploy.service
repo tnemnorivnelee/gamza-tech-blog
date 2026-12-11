@@ -1,0 +1,12 @@
+# pull-deploy.sh를 한 번 실행하는 작업. 직접 켜지 않고 gamza-deploy.timer가 부른다.
+# 설치: docs/infra-plan.md의 "자동 배포 켜기". 기록: journalctl -u gamza-deploy
+[Unit]
+Description=gamza 새 버전 확인과 배포
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# docker 그룹에 든 일반 계정으로 실행한다. HOME도 이 계정의 것이 된다(GHCR 로그인 정보, 배포 상태 파일).
+User=ubuntu
+ExecStart=/home/ubuntu/gamza-tech-blog/apps/server/deploy/pull-deploy.sh
