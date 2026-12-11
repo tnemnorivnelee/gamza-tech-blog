@@ -30,8 +30,8 @@
 - **안 2. 새 모노레포를 만들고 백엔드를 `apps/server`에 넣는다. 프론트는 나중에 `apps/web`으로 옮긴다. (Claude 추천, 사용자 선택)** 워크스페이스 구성, 공통 tsconfig·eslint 같은 모노레포 경험을 지금 시작하면서 운영 프론트는 건드리지 않는다. 프론트가 들어오기 전까지는 앱이 하나뿐인 모노레포다.
 - **안 3. 지금 프론트 레포를 `apps/web` + `apps/server`로 재구성한다.** 가장 완전한 경험이지만 운영 사이트의 배포 경로를 바꾼다: Vercel Root Directory, `sync-to-fork.yml`의 force push(백엔드 코드도 개인 포크로 나간다), 파일 이동에 따른 `git blame`과 이슈·PR 흐름, CLAUDE.md 경로. blog.gamza.xyz를 막 연결한 시점이라 위험이 가장 크다.
 
-- 도구는 yarn 워크스페이스만 쓰고, turbo/nx는 앱이 둘이 된 뒤에 도입을 검토한다. [제안]
-- **패키지 매니저: pnpm** [확정, 2026-12-11 사용자 선택, 이슈 #114]. 후보는 yarn v1 유지, pnpm, bun이었다. 사이드 프로젝트에서 설치 속도·디스크 차이는 체감이 작다고 보고, 선택 이유는 yarn v1이 개발이 끝난 버전이라는 점, 엄격한 의존성(각 앱이 자기 `package.json`에 적은 것만 import), 다음 정합성 작업에 쓸 catalog(공통 버전 한 곳 관리)다. bun은 Node 24 고정과 NestJS·Prisma·jest 조합 검증 부담으로 뺐다. `pnpm import`로 yarn.lock의 버전을 그대로 옮겼고, 엄격 모드에서 드러난 유령 의존성 6개(서버 `vite`, 프론트 `katex`·`@eslint/js`·`@next/eslint-plugin-next`·`globals`·`typescript-eslint`)를 각 앱에 적었다. 의존성 설치 스크립트는 `pnpm-workspace.yaml`의 `allowBuilds`로 Prisma만 허용한다. 전환 전후 수치는 PR에 적는다.
+- 도구는 패키지 매니저의 워크스페이스만 쓰고(처음 yarn, 2026-12-11부터 pnpm), turbo/nx는 앱이 둘이 된 뒤에 도입을 검토한다. [제안]
+- **패키지 매니저: pnpm** [확정, 2026-12-11 사용자 선택, 이슈 #114, PR #115]. 비교와 이유는 이 절 끝의 "패키지 매니저 비교"에 적는다.
 
 **프론트 이동** [진행, 2026-12-11 사용자 선택]: 1차가 끝나 프론트를 `apps/web`로 옮긴다. 결정은 셋으로 나눠 하나씩 정한다.
 
@@ -41,11 +41,68 @@
 - **새 레포**로 만든다. 옛 `GamzaTechBlog-back`은 재사용하지 않는다. 이유: public이고 Jasypt 암호문이 커밋돼 있고 Java다.
 - **위치는 개인 계정을 추천**한다(안 1·2 기준. 안 3은 프론트가 있는 org 레포). org에서 사용자는 `member`이고 org 설정상 멤버도 레포를 만들 수 있다(확인함). 레포를 만든 사람은 그 레포의 admin이 되므로 시크릿 설정 자체는 가능하다. 그래도 org 레포의 최종 통제권은 org 소유자에게 있고, 팀원이 떠나 인프라가 내려간 전례가 있으며, 포트폴리오로 보여 주기에는 개인 계정이 낫다. 이름은 `gamza-tech-blog`로 정했다(개인 계정에 글 저장용 `GamzaTechBlog` 레포가 이미 있어서 겹치지 않게 했다). 비공개로 시작한다.
 
+### 패키지 매니저 비교 (2026-12-11)
+
+결정할 때 후보는 yarn v1 유지, pnpm, bun이었다. 기록을 남기면서 npm과 yarn Berry(v2 이후, 현재 4.x)를 더해 다시 비교했고 결론은 같다. 아래 "수치"는 이 저장소에서 잰 값이고, 잰 적 없는 도구의 속도는 적지 않는다.
+
+**이 프로젝트에서 따진 기준**
+
+1. 모노레포에서 앱끼리 의존성이 새지 않는가(엄격함). 서버와 프론트가 한 `node_modules` 아래 있어서, 한쪽이 적지 않은 패키지를 다른 쪽 덕분에 쓰는 일이 생긴다.
+2. 두 앱의 공통 도구(TypeScript, prettier 등) 버전을 한 곳에서 관리할 수 있는가(다음 정합성 작업).
+3. 지금 도구(NestJS, Prisma, Next.js, jest, Vercel, Docker)와 그대로 맞는가.
+4. 앞으로도 관리되는 도구인가.
+5. 설치 속도·디스크. 사이드 프로젝트에서는 체감이 작다고 보고 가장 낮은 기준으로 둔다.
+
+**npm**
+
+- 장점: Node에 들어 있어 따로 설치할 것이 없다. 가장 널리 쓰여 문서와 예제가 많다. v7부터 워크스페이스를 지원한다.
+- 단점: `node_modules`를 평평하게 펼쳐서(hoisting) 적지 않은 패키지도 import된다(유령 의존성). 공통 버전을 한 곳에 적는 catalog 기능이 없다(`overrides`는 하위 의존성 버전을 강제하는 기능이라 목적이 다르다).
+- 판단: 1·2번 기준을 채우지 못한다. yarn v1에서 옮길 이유가 "관리되는 도구"뿐이다.
+
+**yarn v1 (Classic, 1.22, 전환 전)**
+
+- 장점: 이미 쓰고 있어 바꿀 비용이 없다. 프론트·서버 모두 이걸로 돌아가고 있었다.
+- 단점: 개발이 끝난 버전이다(새 기능 없음). npm처럼 평평하게 펼쳐 유령 의존성을 막지 못한다. catalog가 없다.
+- 판단: 1·2·4번 기준을 채우지 못한다. 실제로 pnpm으로 바꾸자 유령 의존성 6개가 드러났다(아래 수치).
+
+**yarn Berry (v4)**
+
+- 장점: 관리되는 yarn이다. 4.10부터 catalog를 기본으로 지원한다. 기본 설치 방식인 Plug'n'Play(PnP, `node_modules` 없이 `.pnp.cjs`가 모듈 위치를 알려 주는 방식)는 pnpm만큼 엄격하다.
+- 단점: PnP는 도구 호환성을 따로 챙겨야 한다(에디터 SDK, 모듈 경로를 직접 찾는 도구). 호환 문제를 피하려고 `nodeLinker: node-modules`로 돌리면 yarn v1처럼 평평해져 엄격함을 잃는다. 설정 파일(`.yarnrc.yml`)과 yarn 자체 배포 방식이 v1과 많이 달라서 "같은 yarn"이라는 이점이 작다.
+- 판단: 1·2·4번은 채우지만, PnP를 쓰면 3번에서 NestJS·Prisma·Next.js·jest 조합을 하나씩 검증해야 하고, 안 쓰면 1번을 잃는다. 이번 결정 당시에는 후보에 넣지 않았다.
+
+**pnpm (선택)**
+
+- 장점: 각 앱이 자기 `package.json`에 적은 것만 import할 수 있다(`node_modules/.pnpm`에 실제 패키지를 두고 직접 의존성만 연결). 이 방식은 일반 `node_modules` 구조라 도구 호환성 부담이 PnP보다 작다. catalog로 공통 버전을 한 곳에서 관리한다. 같은 패키지를 컴퓨터 전체에서 한 번만 저장한다(내용 기준 저장소 + 하드링크). 의존성의 설치 스크립트를 허용 목록(`allowBuilds`)으로만 돌려 공급망 공격 면을 줄인다. 관리되는 도구이고, Vercel이 잠금 파일로 자동 인식한다.
+- 단점: 엄격함 때문에 처음 전환할 때 유령 의존성을 고쳐야 한다(이번에 6개). 연결(symlink) 구조라 링크를 못 따라가는 일부 도구·서버리스 환경에서는 `nodeLinker: hoisted`가 필요할 수 있다(이번에는 없었다). Docker에서 저장소·메타데이터 캐시 위치를 챙기지 않으면 이미지가 커진다(이번에 runtime 595MB → 1,345MB가 되었다가 고쳤다). Node에 들어 있지 않아 corepack이나 별도 설치가 필요하다.
+- 판단: 1~4번을 모두 채운다.
+
+**bun**
+
+- 장점: 설치가 가장 빠르다고 알려져 있다(이 저장소에서는 재지 않았다). 런타임·테스트 도구까지 한 도구로 묶인다.
+- 단점: 이 프로젝트는 런타임을 Node 24로 고정했다. 패키지 매니저로만 쓰더라도 NestJS·Prisma·jest·Vercel·Docker 조합을 새로 검증해야 한다.
+- 판단: 3번 부담이 가장 크다.
+
+**왜 pnpm인가**
+
+엄격함(1)과 공통 버전 관리(2)를 둘 다 채우면서 지금 도구와 그대로 맞는(3) 것은 pnpm과 PnP를 쓰는 yarn Berry뿐이고, 그중 pnpm은 일반 `node_modules` 구조를 유지해 호환성 검증 부담이 작다. 속도(5)는 고르는 이유가 아니었지만, 바꾸고 나니 아래처럼 함께 좋아졌다.
+
+**수치 (같은 Mac·같은 순서, PR #115, 그림 `docs/images/pnpm-migration-compare.png`)**
+
+- 로컬 설치(3회 중앙값): 빈 캐시 60.0초 → 15.2초, 캐시 있음 28.0초 → 4.3초, 이미 설치됨 0.5초 → 0.2초
+- CI 설치 단계: check 33초 → 8초, web 26초 → 11초. 작업 전체는 check 152초 → 138초(시험·MySQL이 대부분이라 작게 줄었다), web 84초 → 55초
+- 서버 이미지 빌드(캐시 없이 1회): runtime 98.5초 → 44.0초, migrate 84.1초 → 48.8초. Vercel 배포 111초 → 54초
+- 크기: node_modules 1,540MB → 1,274MB, 패키지 캐시 4,204MB → 2,767MB, 서버 이미지 runtime 595MB → 583MB, migrate 1,216MB → 1,229MB
+- 드러난 유령 의존성 6개: 서버 `vite`(vitest 설정이 직접 import), 프론트 `katex`(CSS import)와 eslint 설정이 직접 import하던 `@eslint/js`·`@next/eslint-plugin-next`·`globals`·`typescript-eslint`. 모두 쓰던 버전 그대로 각 앱에 적었다.
+- 전환 후 CI·Vercel 값은 1회라 대략적인 값이다.
+
+**전환에서 정한 것**: `pnpm import`로 yarn.lock의 버전을 그대로 옮겼다. 의존성 설치 스크립트는 `allowBuilds`로 Prisma(`prisma`, `@prisma/engines`)만 허용하고, `msw`(이미 커밋된 파일을 다시 씀), `@openapitools/openapi-generator-cli`(실행할 때 받음), `@scarf/scarf`(사용 통계 전송)는 막았다. CI는 `pnpm/action-setup`, Docker는 corepack으로 pnpm을 켜고 서버만(`--filter`) 설치한다.
+
 ## 3. 기술 스택
 
 - **Node 24(LTS) + NestJS 12 + TypeScript strict + Express** [제안]. Nest 12 CLI의 개발 의존성이 Node `^22.22.3 || ^24.15 || >=26`을 요구한다(로컬 22.21.1로는 설치가 막히는 것을 확인했다). Nest 12 공식 템플릿의 `@types/node`도 24 기준이라 Node 24로 정했다. Fastify는 이 규모에서 얻는 게 없다.
 - **테스트는 vitest, 린트는 oxlint, 모듈은 ESM** [제안]. Nest 12 공식 템플릿의 기본값이다. Jest·ESLint와 사용법이 거의 같고, 기본값을 거스르면 설정을 직접 유지해야 한다. 우리 쪽 변경은 `any` 금지(`no-explicit-any: error`)를 켠 것뿐이다. 템플릿의 `oxlint.json`은 oxlint가 자동으로 읽지 않는 이름이라 `.oxlintrc.json`으로 바꿨다(이전 이름에서는 `any`가 통과함을 확인). 2026-12-01에 두 가지를 더했다(#70). ① 같은 설정에 있던 `no-floating-promises`가 타입을 읽는 도구가 없어서 한 번도 작동하지 않은 것을 확인하고, `oxlint-tsgolint`로 타입 인식을 켜서 `error`로 올렸다(`await`를 빠뜨리면 CI가 막는다). ② 커밋하면 husky + lint-staged가 바뀐 `apps/server`의 `.ts`·`.mjs`만 prettier로 정리하고 oxlint로 검사한다(프론트와 같은 방식). prettier 모양은 그대로이고, CI의 prettier 검사와 에디터 설정은 넣지 않기로 했다.
-- **패키지 매니저는 yarn** [제안]. 프론트와 같은 습관을 유지한다.
+- **패키지 매니저는 yarn** [제안]. 프론트와 같은 습관을 유지한다. → 2026-12-11 pnpm으로 바꿨다(2절 "패키지 매니저 비교").
 - **검증은 class-validator DTO** [제안]. `@nestjs/swagger`가 클래스 데코레이터에서 스키마를 뽑아서, zod를 쓰면 어댑터가 하나 더 필요하다.
 - **설정은 `@nestjs/config` + 시작 시 검증** [제안]. 환경변수가 하나라도 빠지면 부팅을 실패시킨다. 운영 중에 터지는 것보다 낫다.
 - **로깅은 Nest 기본 Logger** [제안]. JSON 구조화 로깅은 서버를 올릴 때 다시 본다.
