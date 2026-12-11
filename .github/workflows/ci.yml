@@ -57,6 +57,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      # pnpm 쪽 setup-node 캐시와 같은 수준으로 bun 설치 캐시를 잠금 파일 기준으로 남긴다.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       # 설치할 때 postinstall이 Prisma 클라이언트를 만든다(생성물은 커밋하지 않는다).
       - run: bun install --frozen-lockfile
       # 마이그레이션 확인: 빈 MySQL에 마이그레이션을 적용한 결과가 schema.prisma와 같은지 본다(--exit-code: 차이가 있으면 실패).
@@ -87,6 +92,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      # pnpm 쪽 setup-node 캐시와 같은 수준으로 bun 설치 캐시를 잠금 파일 기준으로 남긴다.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - run: bun run --filter gamza-tech-blog-front lint
       # MSW(가짜 API 서버) 설정을 건너뛰는 옛 CI 설정 그대로.
