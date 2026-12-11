@@ -4,17 +4,11 @@ This repository rebuilds the GamzaTechBlog backend with NestJS so that it serves
 
 `docs/backend-plan.md` (Korean) is the source of truth for decisions, structure, and milestones. Read the relevant sections before starting a task. `docs/infra-notes.md` (Korean) records infrastructure facts that are not visible in code. Keep progress and status in those docs, not in this file.
 
-## Porting principle (Phase 1, highest priority)
-
-Phase 1 reproduces the old backend's behavior as-is. Read `docs/porting-principle.md` (Korean) before every task during Phase 1.
-
-When Phase 1 ends, delete this section, the Phase 1 note in step 1 of the core principles, and that file. `grep -rn porting-principle` finds every pointer to it.
-
 ## Core principles for every task
 
 Before writing code, walk this ladder. Stop at the first answer that works.
 
-1. Does this need to exist? No: skip it. (Phase 1: only if the old backend had it.)
+1. Does this need to exist? No: skip it.
 2. Already in this codebase (`common/`, an existing module)? Reuse it.
 3. Node standard library or a NestJS built-in? Use it.
 4. Installed dependency? Use it.
@@ -66,7 +60,8 @@ apps/server/contract/front-contract.json
                      apps/server/scripts/extract-contract.mjs <frontend>/src/generated/api
 apps/server/docker-compose.dev.yml
                      local MySQL and Redis, plus a fake S3 (Adobe S3Mock), for development; reads secrets from apps/server/.env
-docs/                backend-plan.md, infra-notes.md, porting-principle.md, m2-auth-plan.md, improvement-candidates.md
+docs/                backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md,
+                     porting-principle.md (Phase 1 porting rules, kept as a record only; not a current rule)
 ```
 
 ## Commands
