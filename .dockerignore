@@ -3,7 +3,8 @@
 **
 
 !package.json
-!yarn.lock
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
 !apps/server/package.json
 !apps/server/prisma.config.ts
 !apps/server/prisma
