@@ -23,7 +23,8 @@ main() {
   [ "$now" = "$(cat "$state" 2>/dev/null)" ] && return 0
 
   echo "배포 시작: $now"
-  "${dc[@]}" run --rm --no-build migrate
+  # run에는 --no-build가 없다. 바로 앞에서 받은 이미지가 있어서 빌드하지 않는다.
+  "${dc[@]}" run --rm migrate
   "${dc[@]}" up -d --no-build --wait
   echo "$now" > "$state"
   # 받기 전의 옛 이미지는 이름표가 떨어져(dangling) 남는다. 디스크가 차지 않게 지운다.

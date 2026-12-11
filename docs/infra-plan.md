@@ -160,6 +160,8 @@ docker compose -f apps/server/docker-compose.prod.yml up -d --build --wait
 
 ```bash
 cd ~/gamza-tech-blog && git pull --ff-only
+# systemd에는 SSH 키가 없어서 저장소 주소가 https://여야 타이머의 git pull이 된다
+git remote get-url origin
 sudo cp apps/server/deploy/gamza-deploy.service apps/server/deploy/gamza-deploy.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 # 첫 회차를 직접 돌려 본다. 서버에서 빌드한 이미지가 GHCR 이미지로 바뀌며 한 번 배포된다

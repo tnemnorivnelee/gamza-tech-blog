@@ -9,7 +9,7 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # 같은 커밋을 다시 올릴 때 Actions 화면에서 손으로 부른다.
+  # 같은 커밋을 다시 올릴 때 Actions 화면에서 손으로 부른다. 시험하지 않은 브랜치가 latest가 되지 않게 아래 if가 main만 남긴다.
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   image:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     # 서버(OCI A1)와 같은 arm64 러너에서 빌드한다. 다른 CPU용을 흉내 내어 빌드하는 것보다 빠르다.
     runs-on: ubuntu-24.04-arm
     env:
