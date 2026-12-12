@@ -12,6 +12,16 @@
 
 동아리 감자(potato-club)의 기술 블로그입니다. 운영하던 Spring 백엔드가 내려가 사이트가 멈춘 뒤, **프론트를 고치지 않아도 되도록 같은 API 계약을 지키며 백엔드를 NestJS로 다시 만들고**, 프론트와 한 저장소(모노레포)로 합쳐 무료 클라우드에서 운영하고 있습니다.
 
+## 주요 화면
+
+<table>
+<tr><td width="50%" align="center"><img src="apps/web/docs/images/screens/home.png" alt="홈: 글 목록·태그·주간 인기 글" width="100%"><br><sub>홈: 글 목록·태그·주간 인기 글</sub></td><td width="50%" align="center"><img src="apps/web/docs/images/screens/post.png" alt="글 상세: 마크다운 본문" width="100%"><br><sub>글 상세: 마크다운 본문</sub></td></tr>
+<tr><td width="50%" align="center"><img src="apps/web/docs/images/screens/search.png" alt="검색" width="100%"><br><sub>검색</sub></td><td width="50%" align="center"><img src="apps/web/docs/images/screens/profile.png" alt="프로필: 작성 글·댓글·좋아요" width="100%"><br><sub>프로필: 작성 글·댓글·좋아요</sub></td></tr>
+<tr><td width="50%" align="center"><img src="apps/web/docs/images/screens/chatbot.png" alt="챗봇 (Gemini)" width="100%"><br><sub>챗봇 (Gemini)</sub></td><td width="50%" align="center"><img src="apps/web/docs/images/screens/intro.png" alt="첫 방문 소개 창" width="100%"><br><sub>첫 방문 소개 창</sub></td></tr>
+</table>
+
+<sub>운영 사이트(blog.gamza.xyz)를 로그인하지 않은 상태로 1280×800 화면에서 캡처했습니다(2026-12-12). 글쓰기·마이페이지·관리자 화면은 로그인이 필요해 넣지 않았습니다.</sub>
+
 ## 구성
 
 > 비교용으로 두 가지 구성도를 함께 둡니다. 하나를 고르면 다른 하나는 지웁니다.

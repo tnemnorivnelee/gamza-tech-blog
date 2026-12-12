@@ -17,6 +17,16 @@
 - **옛 저장소 (보관):** 프론트 [potato-club/GamzaTechBlog-front](https://github.com/potato-club/GamzaTechBlog-front) (2026-12-11 커밋 기록째 이 저장소로 이전), 백엔드 [potato-club/GamzaTechBlog-back](https://github.com/potato-club/GamzaTechBlog-back) (Spring, NestJS로 재구축)
 - **Figma (Design):** <https://www.figma.com/design/tAaM7sfEPIKtYA1GFfthjk/%EA%B0%90%EC%9E%90-%EA%B8%B0%EC%88%A0-%EB%B8%94%EB%A1%9C%EA%B7%B8?node-id=716-1029&t=yQ5Cnu74UDqrRU7d-1>
 
+## 🖼️ 주요 화면
+
+<table>
+<tr><td width="50%" align="center"><img src="docs/images/screens/home.png" alt="홈: 글 목록·태그·주간 인기 글" width="100%"><br><sub>홈: 글 목록·태그·주간 인기 글</sub></td><td width="50%" align="center"><img src="docs/images/screens/post.png" alt="글 상세: 마크다운 본문" width="100%"><br><sub>글 상세: 마크다운 본문</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/images/screens/search.png" alt="검색" width="100%"><br><sub>검색</sub></td><td width="50%" align="center"><img src="docs/images/screens/profile.png" alt="프로필: 작성 글·댓글·좋아요" width="100%"><br><sub>프로필: 작성 글·댓글·좋아요</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/images/screens/chatbot.png" alt="챗봇 (Gemini)" width="100%"><br><sub>챗봇 (Gemini)</sub></td><td width="50%" align="center"><img src="docs/images/screens/intro.png" alt="첫 방문 소개 창" width="100%"><br><sub>첫 방문 소개 창</sub></td></tr>
+</table>
+
+<sub>운영 사이트(blog.gamza.xyz)를 로그인하지 않은 상태로 1280×800 화면에서 캡처했습니다(2026-12-12). 글쓰기·마이페이지·관리자 화면은 로그인이 필요해 넣지 않았습니다.</sub>
+
 ## 🛠️ 기술 스택 (Tech Stack)
 
 이 프로젝트는 다음과 같은 기술로 구성되어 있습니다.
