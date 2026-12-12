@@ -27,6 +27,21 @@
 
 <sub>운영 사이트(blog.gamza.xyz)를 로그인하지 않은 상태로 1280×800 화면에서 캡처했습니다(2026-12-12). 글쓰기·마이페이지·관리자 화면은 로그인이 필요해 넣지 않았습니다.</sub>
 
+## 🧭 요청 흐름
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/request-flow-dark.png">
+  <img src="docs/images/architecture/request-flow-light.png" alt="프론트엔드 요청 흐름도" width="100%">
+</picture>
+
+- **브라우저는 백엔드를 직접 부르지 않습니다.** 인증 토큰은 HttpOnly 쿠키라 JavaScript가 읽을 수 없고, Next.js 서버만 쿠키를 읽어 백엔드에 `Bearer` 토큰으로 전달합니다. 그래서 백엔드에 CORS를 열 필요가 없습니다.
+- **`proxy.ts`**: 모든 요청이 먼저 지나며, 알려진 나쁜 봇을 막고 만료가 가까운 토큰을 갱신합니다.
+- **세 가지 길** (규칙: [`docs/bff-boundary-rules.md`](docs/bff-boundary-rules.md))
+  - 서버 컴포넌트: 공개 읽기. 글 상세는 처음 방문할 때 만들어 두고 하루 동안 재사용(ISR)하며, 글이 바뀌면 태그로 바로 갱신합니다.
+  - Server Actions: 글·댓글·좋아요 같은 쓰기와 로그아웃. 쓰기 뒤 관련 캐시를 무효화합니다(`revalidateTag`).
+  - Route Handlers(`/api`): HTTP 주소가 꼭 필요한 경우만. 이미지 업로드, 내 정보, 좋아요 상태.
+- **백엔드 호출은 한 곳**: 백엔드 명세로 생성한 OpenAPI 클라이언트(`src/generated/api`)와 `serverApiClient`만 씁니다.
+
 ## 🛠️ 기술 스택 (Tech Stack)
 
 이 프로젝트는 다음과 같은 기술로 구성되어 있습니다.
