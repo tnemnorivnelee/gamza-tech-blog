@@ -14,6 +14,17 @@
 
 ## 구성
 
+> 비교용으로 두 가지 구성도를 함께 둡니다. 하나를 고르면 다른 하나는 지웁니다.
+
+**안 2: stack-diagram (로고 타일, 라이트·다크 자동 전환)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/architecture-dark.png">
+  <img src="docs/images/architecture/architecture-light.png" alt="감자 기술 블로그 운영 구성도" width="100%">
+</picture>
+
+**안 1: mermaid (GitHub가 코드로 그림)**
+
 ```mermaid
 flowchart LR
   user([브라우저]) --> web["apps/web<br/>Next.js 16 · Vercel"]
@@ -22,10 +33,18 @@ flowchart LR
     nginx --> api["apps/server<br/>NestJS 12 · Docker"]
     api --> redis[(Redis)]
   end
-  api -- 암호화 --> db[("MySQL HeatWave<br/>사설 서브넷")]
-  api --> os[("Object Storage<br/>이미지")]
-  api --> gh["GitHub API<br/>로그인·글 자동 커밋"]
-  api --> gemini["Gemini<br/>챗봇"]
+  subgraph managed["OCI 관리형 서비스"]
+    db[("MySQL HeatWave<br/>사설 서브넷")]
+    os[("Object Storage<br/>이미지")]
+  end
+  subgraph ext["외부 API"]
+    gh["GitHub<br/>로그인·글 자동 커밋"]
+    gemini["Gemini<br/>챗봇"]
+  end
+  api -- 암호화 --> db
+  api --> os
+  api --> gh
+  api --> gemini
 ```
 
 - 브라우저는 백엔드를 직접 부르지 않습니다. Next.js 서버(Server Actions, Route Handler)가 HttpOnly 쿠키를 읽어 대신 부릅니다.
