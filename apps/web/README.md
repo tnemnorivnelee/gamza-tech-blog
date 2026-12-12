@@ -12,71 +12,90 @@
 
 ## 🔗 링크 (Links)
 
-- **배포 주소:** <https://app.gamzatech.site/>
-- **GitHub (Frontend):** <https://github.com/potato-club/GamzaTechBlog-front>
-- **GitHub (Backend):** <https://github.com/potato-club/GamzaTechBlog-back>
+- **배포 주소:** <https://blog.gamza.xyz>
+- **GitHub:** <https://github.com/tnemnorivnelee/gamza-tech-blog> (모노레포의 `apps/web`. 백엔드는 같은 저장소의 `apps/server`)
+- **옛 저장소 (보관):** 프론트 [potato-club/GamzaTechBlog-front](https://github.com/potato-club/GamzaTechBlog-front) (2026-12-11 커밋 기록째 이 저장소로 이전), 백엔드 [potato-club/GamzaTechBlog-back](https://github.com/potato-club/GamzaTechBlog-back) (Spring, NestJS로 재구축)
 - **Figma (Design):** <https://www.figma.com/design/tAaM7sfEPIKtYA1GFfthjk/%EA%B0%90%EC%9E%90-%EA%B8%B0%EC%88%A0-%EB%B8%94%EB%A1%9C%EA%B7%B8?node-id=716-1029&t=yQ5Cnu74UDqrRU7d-1>
+
+## 🖼️ 주요 화면
+
+<table>
+<tr><td width="50%" align="center"><img src="docs/images/screens/home.png" alt="홈: 글 목록·태그·주간 인기 글" width="100%"><br><sub>홈: 글 목록·태그·주간 인기 글</sub></td><td width="50%" align="center"><img src="docs/images/screens/post.png" alt="글 상세: 마크다운 본문" width="100%"><br><sub>글 상세: 마크다운 본문</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/images/screens/search.png" alt="검색" width="100%"><br><sub>검색</sub></td><td width="50%" align="center"><img src="docs/images/screens/profile.png" alt="프로필: 작성 글·댓글·좋아요" width="100%"><br><sub>프로필: 작성 글·댓글·좋아요</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/images/screens/chatbot.png" alt="챗봇 (Gemini)" width="100%"><br><sub>챗봇 (Gemini)</sub></td><td width="50%" align="center"><img src="docs/images/screens/intro.png" alt="첫 방문 소개 창" width="100%"><br><sub>첫 방문 소개 창</sub></td></tr>
+</table>
+
+<sub>운영 사이트(blog.gamza.xyz)를 로그인하지 않은 상태로 1280×800 화면에서 캡처했습니다(2026-12-12). 글쓰기·마이페이지·관리자 화면은 로그인이 필요해 넣지 않았습니다.</sub>
+
+## 🧭 요청 흐름
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/request-flow-dark.png">
+  <img src="docs/images/architecture/request-flow-light.png" alt="프론트엔드 요청 흐름도" width="100%">
+</picture>
+
+- **브라우저는 백엔드를 직접 부르지 않습니다.** 인증 토큰은 HttpOnly 쿠키라 JavaScript가 읽을 수 없고, Next.js 서버만 쿠키를 읽어 백엔드에 `Bearer` 토큰으로 전달합니다. 그래서 백엔드에 CORS를 열 필요가 없습니다.
+- **`proxy.ts`**: 모든 요청이 먼저 지나며, 알려진 나쁜 봇을 막고 만료가 가까운 토큰을 갱신합니다.
+- **세 가지 길** (규칙: [`docs/bff-boundary-rules.md`](docs/bff-boundary-rules.md))
+  - 서버 컴포넌트: 공개 읽기. 글 상세는 처음 방문할 때 만들어 두고 하루 동안 재사용(ISR)하며, 글이 바뀌면 태그로 바로 갱신합니다.
+  - Server Actions: 글·댓글·좋아요 같은 쓰기와 로그아웃. 쓰기 뒤 관련 캐시를 무효화합니다(`revalidateTag`).
+  - Route Handlers(`/api`): HTTP 주소가 꼭 필요한 경우만. 이미지 업로드, 내 정보, 좋아요 상태.
+- **백엔드 호출은 한 곳**: 백엔드 명세로 생성한 OpenAPI 클라이언트(`src/generated/api`)와 `serverApiClient`만 씁니다.
 
 ## 🛠️ 기술 스택 (Tech Stack)
 
 이 프로젝트는 다음과 같은 기술로 구성되어 있습니다.
 
-| 구분              | 기술                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| **Frontend**      | Next.js (App Router), TypeScript, Tanstack-Query, Tailwind CSS, Shadcn/UI, Toast UI Editor |
-| **Backend**       | Java 21, Spring Boot 3.x, Spring Data JPA, MySQL, Redis                                    |
-| **Tools & CI/CD** | OpenAPI-Generator, Vercel, GitHub Actions                                                  |
+| 구분              | 기술                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| **Frontend**      | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Shadcn/UI, Toast UI Editor           |
+| **Backend**       | NestJS 12, Prisma 7, MySQL HeatWave, Redis (`apps/server`, 옛 Spring 백엔드를 같은 계약으로 재구축) |
+| **Tools & CI/CD** | OpenAPI-Generator, pnpm, Vercel, GitHub Actions                                                     |
 
 ## ✨ 주요 기능 (Key Features)
 
 - **콘텐츠:** `Toast UI Editor`를 활용한 마크다운 기반 포스트 작성 (CRUD)
 - **GitHub 동기화:** 앱에서 작성/수정 시, 개인 GitHub 레포지토리로 자동 커밋
 - **인증:** HttpOnly 쿠키 기반 JWT 인증/인가
-- **데이터:** `Tanstack-Query`를 활용한 서버 상태 관리 및 페이지네이션
-- **소통:** 포스트별 댓글 기능 (낙관적 업데이트 적용)
+- **데이터:** Server Components와 Server Actions(BFF)로 서버 상태를 다루고 페이지네이션 (`Tanstack-Query`는 걷어 냄)
+- **소통:** 포스트별 댓글 기능
 
 ## 🚀 시작하기
 
 ### 사전 요구사항
 
-- Node.js 20.x 이상
-- Yarn (권장) 또는 npm
-- 백엔드 API 서버 실행 중 (선택사항)
+- Node.js 24 (저장소 루트의 `.nvmrc`), pnpm (루트 `package.json`의 `packageManager`)
+- 백엔드는 운영 API(`https://api.gamza.xyz`)를 쓰거나 같은 저장소의 `apps/server`를 띄웁니다
 
 ### 설치 및 실행
 
+명령은 저장소 루트에서 실행합니다.
+
 ```bash
-# 저장소 클론
-git clone https://github.com/potato-club/GamzaTechBlog-front.git
-cd GamzaTechBlog-front
+git clone https://github.com/tnemnorivnelee/gamza-tech-blog.git
+cd gamza-tech-blog
+fnm use && pnpm install
 
-# 의존성 설치
-yarn install
-
-# HTTP 개발 서버
-yarn dev
-
-# HTTPS 개발 서버 (로컬)
-yarn dev:https:local
-
-# 환경 변수 설정
-cp .env.local.example .env.local
-# .env.local 파일을 편집하여 필요한 환경 변수 설정
+pnpm dev:web                                              # HTTP 개발 서버
+pnpm --filter gamza-tech-blog-front dev:https:local       # HTTPS 개발 서버 (로컬)
+pnpm --filter gamza-tech-blog-front lint                  # 검사
+pnpm --filter gamza-tech-blog-front test
+pnpm --filter gamza-tech-blog-front build
 ```
 
 ### 환경 변수
 
-`.env.local` 파일에 다음 환경 변수를 설정하세요:
+`apps/web/.env.local`에 설정합니다.
 
-| 변수명                     | 설명                                                | 필수 여부 | 기본값 | 예시                     |
-| -------------------------- | --------------------------------------------------- | --------- | ------ | ------------------------ |
-| `NEXT_PUBLIC_API_BASE_URL` | 백엔드 API 서버 주소                                | 필수      | -      | `https://gamzatech.site` |
-| `JWT_SECRET_KEY`           | JWT 토큰 검증용 시크릿 키 (백엔드와 동일한 값 사용) | 필수      | -      | `your-secret-key-here`   |
+| 변수명                        | 설명                          | 예시                     |
+| ----------------------------- | ----------------------------- | ------------------------ |
+| `NEXT_PUBLIC_API_BASE_URL`    | 백엔드 API 서버 주소          | `https://api.gamza.xyz`  |
+| `NEXT_PUBLIC_OAUTH_LOGIN_URL` | GitHub 로그인을 시작하는 주소 | 백엔드의 OAuth 시작 경로 |
 
 ## 📁 프로젝트 구조
 
 ```
-GamzaTechBlog-front/
+apps/web/
 ├── src/
 │   ├── app/                    # Next.js App Router
 │   │   ├── (auth)/            # 인증 관련 페이지
@@ -105,11 +124,11 @@ GamzaTechBlog-front/
 │   │   └── api/             # OpenAPI 클라이언트
 │   ├── hooks/                # 공유 커스텀 훅
 │   ├── lib/                  # 유틸리티 라이브러리
-│   ├── providers/            # Context Providers
+│   ├── contexts/             # React Context (인증 상태 등)
 │   ├── types/                # TypeScript 타입 정의
 │   ├── constants/            # 상수
-│   └── enums/                # Enum 정의
-├── middleware.ts             # Next.js 미들웨어
+│   ├── enums/                # Enum 정의
+│   └── proxy.ts              # Next.js proxy: 나쁜 봇 차단, 만료가 가까운 토큰 갱신
 ├── next.config.ts            # Next.js 설정
 ├── tailwind.config.ts        # Tailwind CSS 설정
 ├── tsconfig.json             # TypeScript 설정
@@ -150,16 +169,19 @@ GamzaTechBlog-front/
 - **[결과]**
   사용자에게는 서버 딜레이 없는 즉각적인 피드백을 제공하여 UX를 크게 개선했습니다.
 
+- **[현재 상태]**
+  이후 서버 컴포넌트 중심(BFF)으로 바꾸면서 `Tanstack-Query`를 걷어 냈고, 이 낙관적 업데이트도 함께 빠졌습니다. React 19의 `useOptimistic`으로 다시 적용하는 작업이 이슈 #108에 있습니다.
+
 ## 🔒 인증 시스템
 
 ### JWT 토큰 관리
 
-- **AccessToken**: 짧은 만료 시간으로 API 요청 인증
+- **AccessToken**: 짧은 만료 시간으로 API 요청 인증 (HttpOnly 쿠키)
 - **RefreshToken**: HTTP-only 쿠키에 저장하여 XSS 공격 방어
   - `Secure` 플래그: HTTPS 환경에서만 전송
   - `SameSite` 속성: CSRF 공격 방어
   - JavaScript 접근 불가능으로 보안 강화
-- 클라이언트에서 자동 토큰 갱신
+- 서버(`src/proxy.ts`)에서 만료가 가까운 토큰을 자동 갱신 (브라우저 JavaScript는 토큰을 만지지 않음)
 
 ### 보안 특징
 
