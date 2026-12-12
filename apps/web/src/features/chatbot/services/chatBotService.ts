@@ -2,21 +2,12 @@ import { ChatMessageRequest, ChatMessageResponse } from "@/generated/api";
 
 export const chatBotService = {
   async sendMessage(message: string): Promise<ChatMessageResponse> {
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-    if (!API_BASE_URL) {
-      throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured.");
-    }
-
     const chatRequest: ChatMessageRequest = { message };
 
-    const token = document.cookie.match(/(?:^|;\s*)authorization=([^;]*)/)?.[1];
-
-    const response = await fetch(`${API_BASE_URL}/api/v1/ai/chat`, {
+    // 같은 출처의 라우트 핸들러를 부른다. 챗봇은 공개 API라서 토큰을 붙이지 않는다.
+    const response = await fetch("/api/ai/chat", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(chatRequest),
     });
 
