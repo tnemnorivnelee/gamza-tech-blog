@@ -1,4 +1,4 @@
 # 전역 husky 설정(~/.config/husky/init.sh)이 fnm의 기본 Node로 되돌릴 수 있어서, 이 저장소의 .nvmrc 버전으로 다시 맞춘다.
-# fnm이 없거나 실패해도 지금 PATH의 Node로 계속한다(버전이 틀리면 yarn이 알려 준다).
+# fnm이 없거나 실패해도 지금 PATH의 Node로 계속한다(버전이 틀리면 pnpm이 engines 경고를 낸다).
 command -v fnm >/dev/null 2>&1 && fnm use --silent-if-unchanged >/dev/null 2>&1 || true
-yarn lint-staged
+pnpm exec lint-staged

@@ -38,17 +38,17 @@ apps/server/docker-compose.dev.yml
 Run from the repository root (installation and Node version: root `AGENTS.md`). The root scripts target this app.
 
 ```
-yarn dev          # start the server in watch mode
-yarn lint         # oxlint, type-aware (oxlint-tsgolint)
-yarn typecheck    # tsc --noEmit (also covers test/)
-yarn test         # vitest run
-yarn build        # nest build
-yarn dev:local    # start MySQL, Redis and the fake S3 (docker-compose.dev.yml), then the server
+pnpm dev          # start the server in watch mode
+pnpm lint         # oxlint, type-aware (oxlint-tsgolint)
+pnpm typecheck    # tsc --noEmit (also covers test/)
+pnpm test         # vitest run
+pnpm build        # nest build
+pnpm dev:local    # start MySQL, Redis and the fake S3 (docker-compose.dev.yml), then the server
 ```
 
 Before opening a PR that touches `apps/server`, `lint`, `typecheck`, `test`, and `build` must all pass; CI runs them in the `check` job.
 
-On `git commit` the pre-commit hook formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. `yarn workspace @gamza/server format` formats everything.
+On `git commit` the pre-commit hook formats the staged `.ts` and `.mjs` files under `apps/server` with prettier and runs oxlint on them; a lint error blocks the commit. `pnpm --filter @gamza/server format` formats everything.
 
 ## Coding rules
 
@@ -67,5 +67,5 @@ On `git commit` the pre-commit hook formats the staged `.ts` and `.mjs` files un
 - vitest. Unit tests sit next to the source as `*.spec.ts`. Tests that start an HTTP app live in `apps/server/test/`.
 - New logic with branches, parsing, or security impact needs a test. Pin ported behavior with tests (for example: `data` is omitted when null but kept for `0`, `false`, and `''`).
 - Keep the contract comparison test (`test/contract`) passing and widen its scope as controllers are ported. It compares structure, not only names. Never weaken it to make a change pass.
-- `yarn typecheck` covers `test/` because neither vitest nor `nest build` type-checks it.
+- `pnpm typecheck` covers `test/` because neither vitest nor `nest build` type-checks it.
 - The default `UserRepository` is the Prisma one. A test that starts an app must replace it with `InMemoryUserRepository` (`overrideProvider`), except the whole-app `*.e2e.spec.ts`. Only `*.repository.spec.ts` files and that e2e spec (it boots `AppModule` with fake GitHub, image storage and Redis, and keeps the real `UserRepository`) talk to a real MySQL, and they create rows with a test-only prefix and delete them afterwards. The development database holds restored member data. These files run one at a time (the `db` project in `vitest.config.ts`) because concurrent writers deadlock in MySQL; their shared connection setup is `test/support/test-database.ts`. `s3-image-storage.spec.ts` sends real SDK requests to a fake S3 (Adobe S3Mock from `docker-compose.dev.yml`; CI runs it as a service) with explicit dummy credentials and an explicit endpoint, never the default AWS credential chain. Like the Redis and DB specs it skips locally when the server is absent and fails in CI.

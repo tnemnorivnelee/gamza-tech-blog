@@ -49,7 +49,7 @@ cd /d "%PROJECT_DIR%"
 echo [INFO] Running from: %CD%
 echo.
 
-call yarn next dev -H dev.gamzatech.site -p 3000 --experimental-https
+call pnpm exec next dev -H dev.gamzatech.site -p 3000 --experimental-https
 
 :: Cleanup: Remove the hosts entry when server stops
 echo.

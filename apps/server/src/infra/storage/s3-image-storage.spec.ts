@@ -53,7 +53,7 @@ describe('bucketUrlOf', () => {
   );
 });
 
-// 진짜 SDK 요청으로 가짜 S3(Adobe S3Mock)에 올리고 읽고 지운다. 로컬은 `yarn dev:local`이나 `docker compose ... up -d s3`가 띄운다.
+// 진짜 SDK 요청으로 가짜 S3(Adobe S3Mock)에 올리고 읽고 지운다. 로컬은 `pnpm dev:local`이나 `docker compose ... up -d s3`가 띄운다.
 // 주소와 자격 증명을 시험이 직접 정한다. 기본 자격 증명 경로를 타면 이 컴퓨터의 진짜 AWS 설정(~/.aws)이 쓰일 수 있다.
 const ENDPOINT = 'http://127.0.0.1:9090';
 const BUCKET = 'gamza-dev-images';

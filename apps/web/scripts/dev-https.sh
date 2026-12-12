@@ -50,4 +50,4 @@ cd "${PROJECT_DIR}"
 echo "[INFO] Running from: ${PWD}"
 echo
 
-yarn next dev -H "${DOMAIN}" -p 3000 --experimental-https
+pnpm exec next dev -H "${DOMAIN}" -p 3000 --experimental-https

@@ -1,6 +1,6 @@
-# 로컬 개발용 MySQL·Redis·S3(시험용 가짜). Nest는 호스트에서 `yarn dev`로 띄우고, 의존하는 서비스만 컨테이너로 쓴다.
+# 로컬 개발용 MySQL·Redis·S3(시험용 가짜). Nest는 호스트에서 `pnpm dev`로 띄우고, 의존하는 서비스만 컨테이너로 쓴다.
 # 비밀번호는 이 파일과 같은 폴더의 .env에서 읽는다(Nest가 읽는 .env와 같은 파일이다). 이름은 .env.example에 있다.
-# 실행: 저장소 루트에서 `yarn dev:local`(서비스들이 요청을 받을 수 있을 때까지 기다린 뒤 서버를 띄운다)
+# 실행: 저장소 루트에서 `pnpm dev:local`(서비스들이 요청을 받을 수 있을 때까지 기다린 뒤 서버를 띄운다)
 #       또는 `docker compose -f apps/server/docker-compose.dev.yml up -d` (.env는 이 파일 옆 것을 읽는다)
 # 데이터는 이름 붙인 볼륨에 남는다. `down`은 데이터를 남기고, `down -v`는 데이터까지 지운다.
 

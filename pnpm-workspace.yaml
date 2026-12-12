@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+
+# 의존성 패키지의 설치 스크립트(postinstall 등)는 여기서 허용한 것만 돈다. 목록에 없으면 pnpm이 설치를 멈춘다.
+# 설치만 해도 남의 코드가 실행되는 공급망 공격을 막는 기본값이라, 꼭 필요한 것만 true로 둔다.
+allowBuilds:
+  # Prisma 명령줄 도구(migrate 등)가 쓰는 엔진을 설치 때 받는다.
+  prisma: true
+  "@prisma/engines": true
+  # 프론트 MSW: public/mockServiceWorker.js를 다시 쓰는 스크립트다. 파일은 이미 커밋돼 있다.
+  msw: false
+  # gen:api 도구: 실행할 때 필요한 것을 받으므로 설치 때 돌릴 필요가 없다.
+  "@openapitools/openapi-generator-cli": false
+  # 사용 통계를 보내는 스크립트다.
+  "@scarf/scarf": false

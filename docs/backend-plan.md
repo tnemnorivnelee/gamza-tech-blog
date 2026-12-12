@@ -30,7 +30,8 @@
 - **안 2. 새 모노레포를 만들고 백엔드를 `apps/server`에 넣는다. 프론트는 나중에 `apps/web`으로 옮긴다. (Claude 추천, 사용자 선택)** 워크스페이스 구성, 공통 tsconfig·eslint 같은 모노레포 경험을 지금 시작하면서 운영 프론트는 건드리지 않는다. 프론트가 들어오기 전까지는 앱이 하나뿐인 모노레포다.
 - **안 3. 지금 프론트 레포를 `apps/web` + `apps/server`로 재구성한다.** 가장 완전한 경험이지만 운영 사이트의 배포 경로를 바꾼다: Vercel Root Directory, `sync-to-fork.yml`의 force push(백엔드 코드도 개인 포크로 나간다), 파일 이동에 따른 `git blame`과 이슈·PR 흐름, CLAUDE.md 경로. blog.gamza.xyz를 막 연결한 시점이라 위험이 가장 크다.
 
-- 도구는 yarn 워크스페이스만 쓰고, turbo/nx는 앱이 둘이 된 뒤에 도입을 검토한다. [제안]
+- 도구는 패키지 매니저의 워크스페이스만 쓰고(처음 yarn, 2026-12-11부터 pnpm), turbo/nx는 앱이 둘이 된 뒤에 도입을 검토한다. [제안]
+- **패키지 매니저: pnpm** [확정, 2026-12-11 사용자 선택, 이슈 #114, PR #115]. 비교와 이유는 이 절 끝의 "패키지 매니저 비교"에 적는다.
 
 **프론트 이동** [진행, 2026-12-11 사용자 선택]: 1차가 끝나 프론트를 `apps/web`로 옮긴다. 결정은 셋으로 나눠 하나씩 정한다.
 
@@ -40,11 +41,54 @@
 - **새 레포**로 만든다. 옛 `GamzaTechBlog-back`은 재사용하지 않는다. 이유: public이고 Jasypt 암호문이 커밋돼 있고 Java다.
 - **위치는 개인 계정을 추천**한다(안 1·2 기준. 안 3은 프론트가 있는 org 레포). org에서 사용자는 `member`이고 org 설정상 멤버도 레포를 만들 수 있다(확인함). 레포를 만든 사람은 그 레포의 admin이 되므로 시크릿 설정 자체는 가능하다. 그래도 org 레포의 최종 통제권은 org 소유자에게 있고, 팀원이 떠나 인프라가 내려간 전례가 있으며, 포트폴리오로 보여 주기에는 개인 계정이 낫다. 이름은 `gamza-tech-blog`로 정했다(개인 계정에 글 저장용 `GamzaTechBlog` 레포가 이미 있어서 겹치지 않게 했다). 비공개로 시작한다.
 
+### 패키지 매니저 비교 (2026-12-11)
+
+결정할 때 후보는 yarn v1 유지, pnpm, bun이었다. 기록하면서 npm과 yarn Berry(v4)를 더해 공식 문서로 다시 확인했고, 최종 후보 pnpm과 bun은 이 저장소에서 직접 쟀다(로컬·GitHub Actions·Vercel). bun은 런타임까지 바꾸는 것이 아니라 패키지 매니저로만 평가했다(실행은 Node 24 그대로).
+
+**판단 틀: 조건 1개 + 기준 3개**
+
+- 조건(통과 못 하면 탈락): 앞으로도 관리되는 도구인가. yarn v1(개발 종료)이 여기서 빠진다.
+- 기준 A. 모노레포 의존성 관리: 한 앱이 적지 않은 패키지를 다른 앱 덕분에 쓰는 일(유령 의존성)을 막고, 두 앱의 공통 도구 버전을 한 곳(catalog)에서 관리하는가.
+- 기준 B. 속도: 로컬·CI·Docker·Vercel에서의 설치와, 실제로 기다리는 시간.
+- 기준 C. 호환성: 지금 도구(NestJS, Prisma, Next.js, jest, Vercel, Docker, GitHub Actions)와 이 저장소에서 그대로 돌고, 배포 환경에서도 같은 버전으로 재현되는가. 우리가 쓰는 방식으로 얼마나 오래 검증되었는지도 본다.
+
+등급: 상 = 기본 동작으로 충족, 중 = 설정을 바꾸면 충족하거나 일부만, 하 = 못 함. 근거는 [실측](이 저장소), [문서](공식 문서), [추정](알려진 경향, 재지 않음).
+
+**도구별 등급**
+
+- **npm** — A 하 [문서]: 기본(`hoisted`)은 평평하고 `install-strategy=linked`로 바꿔야 엄격해지며, catalog가 없다. B 하 [추정]. C 상 [문서]: Node에 포함.
+- **yarn v1** — 조건에서 탈락(개발 종료). A 하 [실측]: pnpm으로 바꾸자 유령 의존성 6개가 드러났다. B 하 [실측]. C 상 [실측]: 전환 전까지 모두 이걸로 돌았다.
+- **yarn Berry (v4)** — A 상/중/하 [문서]: 기본 Plug'n'Play(PnP)는 엄격, `nodeLinker: pnpm`은 일부만(공식 문서 표현), `node-modules`는 평평. catalog는 4.10부터. B 상 [추정]. C 중 [문서]: PnP는 `node_modules`가 없어 에디터 SDK와 도구 호환을 따로 챙겨야 한다. 재지 않았다.
+- **pnpm (선택)** — A 상 [실측]: 기본이 엄격(`isolated`)하고 catalog를 지원한다. B 상 [실측]: 아래 수치. C 상 [실측]: 이 저장소의 모든 검사·Docker·CI·Vercel을 통과했고, 루트 `packageManager`(12.29.0)가 Vercel에서도 그대로 쓰였다. 엄격한 설치 방식이 기본이다.
+- **bun (패키지 매니저만)** — A 상 [문서]: 1.3.2부터 새 워크스페이스의 기본이 `isolated`(yarn·npm에서 옮기면 `linker = "isolated"`를 직접 지정)이고 catalog를 지원한다. B 상 [실측]: 설치 자체는 가장 빨랐다. C 중~상 [실측]: 이 저장소의 모든 검사·Docker·CI·Vercel을 통과했다. 다만 Vercel은 `packageManager`의 1.4.3이 아니라 스스로 고른 1.4.4로 설치했고, 배포용 설치(`--production`)에 Prisma CLI 같은 개발용 패키지가 따라 들어와 `--omit=peer`를 붙여야 했다. 엄격한 설치 방식이 기본이 된 지(1.3.2) 오래되지 않았다.
+
+**실측 수치** (그림과 측정 화면: `docs/images/pnpm-migration/`)
+
+- 로컬(같은 Mac, Apple M2, 세 도구를 번갈아 잼. 설치 5바퀴·Docker 3바퀴 중앙값)
+  - 설치, 빈 캐시: yarn 78.2초 · pnpm 24.4초 · bun 11.7초
+  - 설치, 캐시 있음: 27.9초 · 5.4초 · 3.5초
+  - 설치, 이미 설치됨: 0.6초 · 0.2초 · 0.9초
+  - 서버 이미지 빌드(캐시 없이) runtime: 67.7초 · 57.6초 · 32.7초 / migrate: 75.0초 · 64.8초 · 48.9초. bun은 실행 파일을 설치 단계에만 빌려 쓰고 pnpm은 빌드마다 corepack이 pnpm을 내려받아, 이 차이가 bun 쪽에 섞여 있다.
+  - 크기: node_modules 1,397MB · 1,274MB · 1,273MB, 캐시 4,088MB · 2,777MB · 1,250MB, runtime 이미지 595MB · 583MB · 594MB
+- GitHub Actions CI(캐시 있음, 중앙값. yarn은 main 실행, pnpm은 PR #115, bun은 측정용 PR #116 재실행 3회)
+  - check 작업 전체: 152초 · 103초 · 101초 / web 작업 전체: 84초 · 56초 · 48초 / 설치 단계: 29.5초 · 8.5초 · 2.0초
+  - check와 web은 동시에 돌고 PR은 늦게 끝나는 check를 기다리므로, PR 대기 차이는 pnpm·bun 사이 약 2초다.
+- Vercel(빌드 로그로 캐시 상태를 확인해 나눴다)
+  - 캐시 없음: 설치 pnpm 14.8~18.0초(3회) · bun 10.4초(1회), 빌드 전체 39~47초 · 36초
+  - 캐시 있음: 설치 pnpm 0.05초 · bun 2.3~2.7초, 빌드 전체 둘 다 약 10초
+  - 측정 중 bun만 15초로 끝난 것처럼 보였는데, 로그를 보니 bun 배포만 캐시를 복원했고 pnpm 배포는 "yarn에서 바뀌어 캐시를 건너뜀"이었다. 도구 차이보다 캐시 차이가 컸다.
+
+**결론**: bun은 설치 자체는 pnpm보다 2~4배 빨랐지만, 실제로 기다리는 시간(CI는 check와 web이 동시에 돌아 PR 대기가 약 2초 차이, Vercel은 캐시가 있으면 둘 다 10초)에서는 차이가 작았다. 이 정도 차이로는 pnpm이 엄격한 모노레포 설치 방식으로 오래 검증된 점(bun은 이 방식이 1.3.2부터 기본)을 포기할 이유가 되지 않아 pnpm을 유지한다.
+
+**측정 방법**: 로컬은 herdr pane 세 개에서 세 도구를 번갈아(한 바퀴에 yarn → pnpm → bun) 재고, 캐시는 임시 폴더를 썼다. CI는 같은 실행을 다시 돌려(`gh run rerun`) 캐시 있는 값을 모았고, bun CI에는 pnpm의 setup-node 캐시와 같은 수준으로 `actions/cache`를 넣었다. Vercel은 `vercel inspect --logs`로 캐시 복원 여부를 확인했다. 저장소의 캡처 13장(`docs/images/pnpm-migration/`: 비교 그림, 로컬 pane 3장, CI 실행 화면 5장, Vercel 로그 4장)은 계정명·기기명·로컬 경로만 가렸고, 가리기 전 원본과 원자료(측정 값, Vercel 로그, 측정 스크립트)는 사용자의 Mac에 따로 보관한다. 처음 yarn과 pnpm만 차례로 잰 1차 측정 그림(`docs/images/pnpm-migration-compare.png`)은 기록으로 둔다(회차마다 20~35% 흔들려서 번갈아 재는 방식으로 다시 쟀다).
+
+**전환에서 정한 것**: `pnpm import`로 yarn.lock의 버전을 그대로 옮겼다. 의존성 설치 스크립트는 `allowBuilds`로 Prisma(`prisma`, `@prisma/engines`)만 허용하고, `msw`(이미 커밋된 파일을 다시 씀), `@openapitools/openapi-generator-cli`(실행할 때 받음), `@scarf/scarf`(사용 통계 전송)는 막았다. CI는 `pnpm/action-setup`, Docker는 corepack으로 pnpm을 켜고 서버만(`--filter`) 설치한다.
+
 ## 3. 기술 스택
 
 - **Node 24(LTS) + NestJS 12 + TypeScript strict + Express** [제안]. Nest 12 CLI의 개발 의존성이 Node `^22.22.3 || ^24.15 || >=26`을 요구한다(로컬 22.21.1로는 설치가 막히는 것을 확인했다). Nest 12 공식 템플릿의 `@types/node`도 24 기준이라 Node 24로 정했다. Fastify는 이 규모에서 얻는 게 없다.
 - **테스트는 vitest, 린트는 oxlint, 모듈은 ESM** [제안]. Nest 12 공식 템플릿의 기본값이다. Jest·ESLint와 사용법이 거의 같고, 기본값을 거스르면 설정을 직접 유지해야 한다. 우리 쪽 변경은 `any` 금지(`no-explicit-any: error`)를 켠 것뿐이다. 템플릿의 `oxlint.json`은 oxlint가 자동으로 읽지 않는 이름이라 `.oxlintrc.json`으로 바꿨다(이전 이름에서는 `any`가 통과함을 확인). 2026-12-01에 두 가지를 더했다(#70). ① 같은 설정에 있던 `no-floating-promises`가 타입을 읽는 도구가 없어서 한 번도 작동하지 않은 것을 확인하고, `oxlint-tsgolint`로 타입 인식을 켜서 `error`로 올렸다(`await`를 빠뜨리면 CI가 막는다). ② 커밋하면 husky + lint-staged가 바뀐 `apps/server`의 `.ts`·`.mjs`만 prettier로 정리하고 oxlint로 검사한다(프론트와 같은 방식). prettier 모양은 그대로이고, CI의 prettier 검사와 에디터 설정은 넣지 않기로 했다.
-- **패키지 매니저는 yarn** [제안]. 프론트와 같은 습관을 유지한다.
+- **패키지 매니저는 yarn** [제안]. 프론트와 같은 습관을 유지한다. → 2026-12-11 pnpm으로 바꿨다(2절 "패키지 매니저 비교").
 - **검증은 class-validator DTO** [제안]. `@nestjs/swagger`가 클래스 데코레이터에서 스키마를 뽑아서, zod를 쓰면 어댑터가 하나 더 필요하다.
 - **설정은 `@nestjs/config` + 시작 시 검증** [제안]. 환경변수가 하나라도 빠지면 부팅을 실패시킨다. 운영 중에 터지는 것보다 낫다.
 - **로깅은 Nest 기본 Logger** [제안]. JSON 구조화 로깅은 서버를 올릴 때 다시 본다.
