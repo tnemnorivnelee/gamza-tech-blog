@@ -87,8 +87,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter gamza-tech-blog-front lint
-      # MSW(가짜 API 서버) 설정을 건너뛰는 옛 CI 설정 그대로.
       - run: pnpm --filter gamza-tech-blog-front test --ci --passWithNoTests
-        env:
-          JEST_SKIP_MSW: true
       - run: pnpm --filter gamza-tech-blog-front build

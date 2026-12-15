@@ -41,7 +41,7 @@ The browser never calls the backend directly. Follow `docs/bff-boundary-rules.md
 
 ## Testing
 
-- Jest with Testing Library and MSW (`jest.config.js`; `JEST_SKIP_MSW=true` skips the MSW setup, as CI does).
+- Jest with Testing Library (`jest.config.js`).
 - Name tests after the target module (`proxy.test.ts`, `useAuth.test.tsx`) in a `__tests__/` folder next to it.
 - A change to auth, the proxy, services, Server Actions, or route handlers needs a regression test, or a stated reason in the PR.
 
