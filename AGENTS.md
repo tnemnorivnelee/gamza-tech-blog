@@ -48,7 +48,7 @@ docs/                 backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-pl
 
 ## Commands
 
-Use pnpm only, from the repository root. The pnpm version is pinned by `packageManager` in the root `package.json`, the Node version by `.nvmrc` (run `fnm use`). Workspaces and the allow-list of dependency install scripts (`allowBuilds`) live in `pnpm-workspace.yaml`. pnpm lets each app import only what its own `package.json` declares: add a missing package to that app instead of relying on another app's dependency.
+Use pnpm only, from the repository root. The pnpm version is pinned by `packageManager` in the root `package.json`, the Node version by `.nvmrc` (run `fnm use`). Workspaces, the allow-list of dependency install scripts (`allowBuilds`), and the `catalog` live in `pnpm-workspace.yaml`. A dependency that both apps use (`typescript`, `prettier`, `@types/node`) takes its version from the catalog: write `"catalog:"` in `package.json` and change the version only in `pnpm-workspace.yaml`. pnpm lets each app import only what its own `package.json` declares: add a missing package to that app instead of relying on another app's dependency.
 
 ```
 pnpm install --frozen-lockfile   # installs both apps and the pre-commit hook
@@ -56,7 +56,7 @@ pnpm dev                         # server in watch mode
 pnpm dev:web                     # frontend dev server
 ```
 
-Before opening a PR, the checks of every app the change touches must pass: `lint`, `typecheck`, `test`, `build` for `apps/server` (the root scripts), and `lint`, `test`, `build` for `apps/web`. CI runs both sets (`check` and `web` jobs). Each app's `AGENTS.md` lists its commands.
+Before opening a PR, `lint`, `typecheck`, `test`, and `build` of every app the change touches must pass. The root scripts (`pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`) run each one in both apps (`pnpm -r`); `pnpm --filter <app> <script>` runs one app. CI runs the server set in the `check` job and the frontend set in the `web` job. Each app's `AGENTS.md` lists its commands.
 
 The pre-commit hook (husky + lint-staged) formats and lints staged files of each app. It runs `fnm use` itself because the global husky init (`~/.config/husky/init.sh`) resets Node to fnm's default. CI does not check formatting.
 

@@ -100,9 +100,8 @@ pnpm dev:web                                   # 프론트 개발 서버
 PR을 열기 전에 바뀐 앱의 검사가 통과해야 합니다(CI도 같은 것을 돌립니다).
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test && pnpm build              # 서버
-pnpm --filter gamza-tech-blog-front lint                            # 프론트
-pnpm --filter gamza-tech-blog-front test && pnpm --filter gamza-tech-blog-front build
+pnpm lint && pnpm typecheck && pnpm test && pnpm build   # 두 앱 모두
+pnpm --filter @gamza/web test                            # 한 앱만(@gamza/server, @gamza/web)
 ```
 
 로컬 컨테이너는 `apps/server/docker-compose.dev.yml`로 따로 띄우고 끌 수도 있습니다(`up -d` / `down`, 데이터는 볼륨에 남습니다).
