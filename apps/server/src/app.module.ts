@@ -9,6 +9,7 @@ import { IntroModule } from './modules/introduction/intro.module.js';
 import { LikeModule } from './modules/like/like.module.js';
 import { PostImageModule } from './modules/post-image/post-image.module.js';
 import { PostModule } from './modules/post/post.module.js';
+import { ProjectModule } from './modules/project/project.module.js';
 import { ProfileImageModule } from './modules/profile-image/profile-image.module.js';
 import { TagModule } from './modules/tag/tag.module.js';
 import { UserModule } from './modules/user/user.module.js';
@@ -24,6 +25,7 @@ import { UserModule } from './modules/user/user.module.js';
     PostModule, // 글 목록·상세·인기·홈 피드 조회
     TagModule, // 태그 목록 조회
     IntroModule, // 소개 목록 조회
+    ProjectModule, // 프로젝트 목록 조회
     CommentModule, // 내 댓글 목록 조회
     LikeModule, // 내 좋아요 목록·좋아요 여부 조회
     PostImageModule, // 글 이미지 업로드(임시 폴더)

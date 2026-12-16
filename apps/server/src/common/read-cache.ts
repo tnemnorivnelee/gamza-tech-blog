@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Redis } from 'ioredis';
 
-// 옛 서버의 캐시 이름이다(CacheConfig와 각 서비스의 @Cacheable). 프로젝트 캐시와 쓰이지 않는 frequentPosts는 옮기지 않는다.
+// 옛 서버의 캐시 이름이다(CacheConfig와 각 서비스의 @Cacheable). 쓰이지 않는 frequentPosts와 projectsTotal(전체 개수, 응답에 안 쓰였다)은 옮기지 않는다.
 // 이름을 타입으로 묶어 두면 오타가 컴파일에서 잡힌다.
 export type CacheName =
   | 'postsList'
@@ -13,6 +13,7 @@ export type CacheName =
   | 'homeFeed'
   | 'allTags'
   | 'introsList'
+  | 'projectsListContent'
   | 'myLikes'
   | 'userProfile'
   | 'publicProfileAggregate';

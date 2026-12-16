@@ -170,7 +170,7 @@ model ProfileImage {
   @@map("profile_images")
 }
 
-// 프로젝트 소개(1차 범위 밖). 테이블이 DB에 있으므로 스키마에 남긴다.
+// 프로젝트 소개. 목록 조회만 옮겼고 쓰기(만들기·고치기·지우기)는 아직 없다.
 model Project {
   projectId    BigInt   @id @default(autoincrement()) @map("project_id")
   createdAt    DateTime @map("created_at") @db.DateTime(6)

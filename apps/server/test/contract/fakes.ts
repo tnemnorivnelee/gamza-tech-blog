@@ -21,6 +21,8 @@ import { PostImageService } from '../../src/modules/post-image/post-image.servic
 import { PostController } from '../../src/modules/post/post.controller.js';
 import { PostWriteService } from '../../src/modules/post/post-write.service.js';
 import { PostService } from '../../src/modules/post/post.service.js';
+import { ProjectController } from '../../src/modules/project/project.controller.js';
+import { ProjectService } from '../../src/modules/project/project.service.js';
 import { ProfileImageController } from '../../src/modules/profile-image/profile-image.controller.js';
 import { ProfileImageService } from '../../src/modules/profile-image/profile-image.service.js';
 import { TagController } from '../../src/modules/tag/tag.controller.js';
@@ -55,6 +57,7 @@ export async function createFakeApp() {
       PostController,
       TagController,
       IntroController,
+      ProjectController,
       UserController,
       AdminUserController,
       CommentController,
@@ -69,6 +72,7 @@ export async function createFakeApp() {
       { provide: PostWriteService, useValue: {} },
       { provide: TagService, useValue: {} },
       { provide: IntroService, useValue: {} },
+      { provide: ProjectService, useValue: {} },
       { provide: UserService, useValue: {} },
       { provide: PostImageService, useValue: {} },
       { provide: ProfileImageService, useValue: {} },
