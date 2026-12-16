@@ -47,6 +47,44 @@ describe("PostStats 좋아요 초기 상태 (클라이언트 조회)", () => {
     });
   });
 
+  it("좋아요 상태를 조회하는 동안에는 하트를 비우고 버튼을 막아야 함", async () => {
+    // Given: 응답이 아직 오지 않은 조회
+    useAuthMock.mockReturnValue({ isLoggedIn: true });
+    let resolveFetch: (value: unknown) => void = () => {};
+    (global.fetch as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      })
+    );
+
+    // When
+    render(<PostStats postId={42} initialLikesCount={3} commentsCount={1} />);
+
+    // Then: 조회 중
+    const button = screen.getByRole("button", { name: /좋아요/ });
+    expect(button).toBeDisabled();
+    expect(getHeartPath()).toHaveAttribute("fill", "none");
+
+    // When: 응답 도착
+    resolveFetch({ ok: true, json: async () => ({ liked: true }) });
+
+    // Then
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(getHeartPath()).toHaveAttribute("fill", "#FF5E5E");
+  });
+
+  it("로그인 확인 중에는 조회하지 않고 버튼을 막아야 함", () => {
+    // Given
+    useAuthMock.mockReturnValue({ isLoggedIn: false, isLoading: true });
+
+    // When
+    render(<PostStats postId={42} initialLikesCount={3} commentsCount={1} />);
+
+    // Then
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /좋아요/ })).toBeDisabled();
+  });
+
   it("비로그인 상태면 좋아요 상태를 조회하지 않아야 함", () => {
     // Given
     useAuthMock.mockReturnValue({ isLoggedIn: false });
@@ -54,9 +92,10 @@ describe("PostStats 좋아요 초기 상태 (클라이언트 조회)", () => {
     // When
     render(<PostStats postId={42} initialLikesCount={3} commentsCount={1} />);
 
-    // Then
+    // Then: 누르면 로그인 안내가 나오도록 버튼은 열어 둔다
     expect(global.fetch).not.toHaveBeenCalled();
     expect(getHeartPath()).toHaveAttribute("fill", "none");
+    expect(screen.getByRole("button", { name: /좋아요/ })).toBeEnabled();
   });
 
   it("공용 데이터(좋아요 수·댓글 수)는 그대로 노출해야 함", () => {

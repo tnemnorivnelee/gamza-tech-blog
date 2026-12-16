@@ -16,9 +16,10 @@ export default function PostStats({
   initialLikesCount,
   commentsCount = 0,
 }: PostStatsProps) {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, isLoading: isAuthLoading } = useAuth();
   const [likesCount, setLikesCount] = useState(initialLikesCount);
-  const [isLiked, setIsLiked] = useState(false);
+  // null: 아직 모름(로그인 확인 또는 좋아요 상태 조회 중). 이때는 하트를 비우고 누르지 못하게 한다.
+  const [isLiked, setIsLiked] = useState<boolean | null>(null);
 
   useEffect(() => {
     setLikesCount(initialLikesCount);
@@ -27,11 +28,13 @@ export default function PostStats({
   // 좋아요 초기 상태는 요청자별(개인화) 데이터라 서버 렌더가 아니라 마운트 후 조회한다.
   // 이래야 상세 페이지 HTML이 공용(정적/ISR)으로 캐시될 수 있다.
   useEffect(() => {
+    if (isAuthLoading) return;
     if (!isLoggedIn) {
       setIsLiked(false);
       return;
     }
 
+    setIsLiked(null);
     let cancelled = false;
     fetch(`/api/posts/${postId}/like-status`, { credentials: "include" })
       .then((res) => (res.ok ? res.json() : { liked: false }))
@@ -45,7 +48,7 @@ export default function PostStats({
     return () => {
       cancelled = true;
     };
-  }, [isLoggedIn, postId]);
+  }, [isAuthLoading, isLoggedIn, postId]);
 
   const addLikeMutation = useAddLike(postId);
   const removeLikeMutation = useRemoveLike(postId);
@@ -81,6 +84,7 @@ export default function PostStats({
   };
 
   const isLoading = addLikeMutation.isPending || removeLikeMutation.isPending;
+  const isUnknown = isLiked === null;
 
   return (
     <div className="mt-4 flex items-center gap-6">
@@ -88,10 +92,11 @@ export default function PostStats({
       <button
         type="button"
         className={`flex items-center gap-2 transition-opacity ${
-          isLoading ? "cursor-not-allowed opacity-50" : "hover:opacity-80"
+          isLoading || isUnknown ? "cursor-not-allowed opacity-50" : "hover:opacity-80"
         } ${!isLoggedIn ? "opacity-60" : ""}`}
         onClick={handleLikeClick}
-        disabled={isLoading}
+        disabled={isLoading || isUnknown}
+        aria-busy={isUnknown}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
