@@ -1,5 +1,5 @@
 {
-  "name": "gamza-tech-blog-front",
+  "name": "@gamza/web",
   "version": "0.1.0",
   "private": true,
   "sideEffects": [

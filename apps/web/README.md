@@ -77,10 +77,10 @@ cd gamza-tech-blog
 fnm use && pnpm install
 
 pnpm dev:web                                              # HTTP 개발 서버
-pnpm --filter gamza-tech-blog-front dev:https:local       # HTTPS 개발 서버 (로컬)
-pnpm --filter gamza-tech-blog-front lint                  # 검사
-pnpm --filter gamza-tech-blog-front test
-pnpm --filter gamza-tech-blog-front build
+pnpm --filter @gamza/web dev:https:local       # HTTPS 개발 서버 (로컬)
+pnpm --filter @gamza/web lint                  # 검사
+pnpm --filter @gamza/web test
+pnpm --filter @gamza/web build
 ```
 
 ### 환경 변수

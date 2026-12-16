@@ -13,7 +13,7 @@
     "lint": "pnpm --filter @gamza/server lint",
     "typecheck": "pnpm --filter @gamza/server typecheck",
     "test": "pnpm --filter @gamza/server test",
-    "dev:web": "pnpm --filter gamza-tech-blog-front dev"
+    "dev:web": "pnpm --filter @gamza/web dev"
   },
   "devDependencies": {
     "husky": "^9.1.7",
@@ -25,11 +25,11 @@
       "pnpm --filter @gamza/server exec oxlint"
     ],
     "apps/web/**/*.{ts,tsx}": [
-      "pnpm --filter gamza-tech-blog-front exec prettier --write",
-      "pnpm --filter gamza-tech-blog-front exec eslint --fix --max-warnings=0 --no-warn-ignored"
+      "pnpm --filter @gamza/web exec prettier --write",
+      "pnpm --filter @gamza/web exec eslint --fix --max-warnings=0 --no-warn-ignored"
     ],
     "apps/web/**/*.{js,jsx,json,css,md}": [
-      "pnpm --filter gamza-tech-blog-front exec prettier --write"
+      "pnpm --filter @gamza/web exec prettier --write"
     ]
   }
 }

@@ -101,8 +101,8 @@ PR을 열기 전에 바뀐 앱의 검사가 통과해야 합니다(CI도 같은 
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test && pnpm build              # 서버
-pnpm --filter gamza-tech-blog-front lint                            # 프론트
-pnpm --filter gamza-tech-blog-front test && pnpm --filter gamza-tech-blog-front build
+pnpm --filter @gamza/web lint                            # 프론트
+pnpm --filter @gamza/web test && pnpm --filter @gamza/web build
 ```
 
 로컬 컨테이너는 `apps/server/docker-compose.dev.yml`로 따로 띄우고 끌 수도 있습니다(`up -d` / `down`, 데이터는 볼륨에 남습니다).
