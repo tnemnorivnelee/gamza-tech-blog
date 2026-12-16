@@ -1,6 +1,13 @@
 packages:
   - apps/*
 
+# 두 앱이 같이 쓰는 의존성의 버전을 한 곳에 둔다. package.json에는 "catalog:"로 적는다.
+# 버전을 올릴 때는 여기만 고치고 pnpm install을 한다. 한 앱만 따로 올려 두 앱이 어긋나는 일을 막는다.
+catalog:
+  typescript: ^6.0.2
+  prettier: ^3.5.3
+  "@types/node": ^24.19.2
+
 # 의존성 패키지의 설치 스크립트(postinstall 등)는 여기서 허용한 것만 돈다. 목록에 없으면 pnpm이 설치를 멈춘다.
 # 설치만 해도 남의 코드가 실행되는 공급망 공격을 막는 기본값이라, 꼭 필요한 것만 true로 둔다.
 allowBuilds:
