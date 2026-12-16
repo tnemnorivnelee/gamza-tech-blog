@@ -12,6 +12,7 @@
 인터넷 → nginx(80, 443) → api(3000) → redis
           certbot(인증서)     ├─ 암호화 ─→ OCI HeatWave 26.10 (사설 서브넷)
                               └─ 이미지 ─→ OCI Object Storage (S3 호환, 읽기 공개)
+매일 04시 백업 타이머 → HeatWave 덤프 → age 암호화 → OCI Object Storage (비공개 버킷, 30일)
 ```
 
 프론트 비유: 이미지는 "빌드 결과물과 실행 환경을 한 덩어리로 묶은 것"이고, Compose는 그 덩어리 여러 개를 한 번에 띄우는 설정이다. 밖에서 들어오는 요청은 nginx만 받는다.
@@ -134,6 +135,18 @@
 - **되돌리기**: 문제가 있는 커밋을 main에서 되돌리는(revert) PR을 머지한다. 급하면 서버에서 `docker pull ghcr.io/tnemnorivnelee/gamza-server:<예전 커밋 해시>` 뒤 `docker tag`로 `latest`에 붙이고 `up -d --no-build --wait`(다음 회차가 GHCR의 `latest`로 다시 바꾸므로 그 전에 타이머를 멈춘다: `sudo systemctl stop gamza-deploy.timer`).
 - **이미지 공개 (사용자 결정, 2026-12-11)**: GHCR 패키지 두 개(`gamza-server`, `gamza-server-migrate`)는 공개 저장소에 연결되어 처음부터 공개로 만들어졌다 **[확인함: 로그인 없이 받기 200]**(처음엔 비공개일 것이라던 추정은 틀렸다). 저장소가 공개라 이미지로 새로 드러나는 것이 없고, 비공개면 서버에 토큰을 두어야 하고 무료 저장 한도에 걸릴 수 있어 공개로 둔다. 비밀값은 이미지에 넣지 않고 서버 `.env`에서 실행할 때만 읽는다(`.dockerignore` 허용 목록).
 
+### I11. DB 백업은 매일 덤프 → age 암호화 → OCI 비공개 버킷 (사용자 결정, 2026-12-15, 이슈 #129)
+
+- **흐름**: 서버의 systemd 타이머가 매일 04시(서울)에 `db-backup.sh`를 부른다 → `mysql:26.10.0` 컨테이너의 `mysqldump`가 HeatWave를 덤프 → gzip → `age`로 암호화 → 버킷의 쓰기 전용 사전 인증 요청(PAR) 주소로 PUT. 버킷의 수명 규칙이 30일 지난 파일을 지운다.
+- **이유**: HeatWave 무료 자동 백업은 1일치라, 하루 넘게 지나 알게 된 실수는 되돌릴 수 없다. 비교한 안은 HeatWave 수동 백업(OCI 안에서만 복원되고 파일로 못 꺼낸다, 무료 사양의 허용 범위 미확인), 개인 컴퓨터로 가져오기(노트북과 SSH가 열려 있어야 해서 빠지는 날이 생긴다), 이 안 + 한 달에 한 번 내려받기였다. 클라우드 밖 사본은 두지 않기로 했다.
+- **정한 것**:
+  - 업로드는 쓰기 전용 PAR로 한다. 서버에 OCI 키를 두지 않고, PAR로는 목록 보기와 읽기, 지우기가 안 된다([문서](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usingpreauthenticatedrequests.htm)). 이름을 알면 덮어쓸 수는 있어서, 파일 이름에 UTC 시각을 넣는다.
+  - 서버에는 age 공개키만 둔다. 서버를 털려도 백업을 풀 수 없고, 개인키는 사용자만 갖는다. 개인키를 잃으면 백업도 쓸 수 없다.
+  - DB 접속은 서버의 `DATABASE_URL`(앱 계정)을 그대로 읽는다. 비밀번호를 두 곳에 두지 않으려고 백업 전용 계정을 만들지 않았다. 비밀번호는 명령줄이 아니라 읽기 전용으로 붙인 설정 파일로 넘긴다.
+  - 평문 덤프는 디스크에 쓰지 않는다. 마지막 줄이 `-- Dump completed`가 아니면(중간에 끊기면) 올리지 않고 실패한다.
+  - `mysqldump` 옵션: 일관된 한 시점(`--single-transaction`), 앱 계정에 없는 권한을 피하는 `--no-tablespaces`와 `--skip-masking-policies`(26.x가 새로 덤프하려는 마스킹 정책), 다른 DB에 복원할 수 있게 `--set-gtid-purged=OFF`(HeatWave는 GTID가 켜져 있다), 암호화 접속(`--ssl-mode=REQUIRED`, I4).
+  - 백업 크기는 개발 DB 기준 180KB(암호화 후)다. 무료 저장 한도(20GB)와 비교할 필요가 없는 크기다.
+
 ## 3. 만든 것
 
 - 루트 `.dockerignore`: 허용 목록 방식. `.env`와 덤프가 이미지에 들어가지 않게 한다.
@@ -142,7 +155,7 @@
 - `apps/server/nginx.conf`: HTTPS 설정. 80번은 확인 경로와 https 이동만 하고, 443번이 api로 넘겨준다. 요청 크기 안전선은 10MB다(파일 하나 3MB 규칙은 서버 코드가 지킨다).
 - `apps/server/nginx.bootstrap.conf`: 인증서를 처음 받을 때만 쓰는 설정(80번만).
 - `.github/workflows/deploy.yml`: CI를 통과한 main 커밋으로 이미지를 빌드해 GHCR에 올린다(I10).
-- `apps/server/deploy/`: 서버가 새 버전을 가져와 배포하는 `pull-deploy.sh`와 이를 2분마다 부르는 systemd 서비스·타이머(I10).
+- `apps/server/deploy/`: 서버가 새 버전을 가져와 배포하는 `pull-deploy.sh`와 이를 2분마다 부르는 systemd 서비스·타이머(I10). DB를 백업하는 `db-backup.sh`와 이를 매일 부르는 서비스·타이머(I11).
 
 설정값은 `apps/server/.env`에 둔다(이름은 `.env.example`). 서버는 운영 모드(`NODE_ENV=production`)로 켜지므로 아래 값이 모두 올바른 모양으로 채워져 있어야 시작한다(비어 있으면 시작할 때 검증에서 멈춘다): `DATABASE_URL`, `JWT_SECRET`, `GITHUB_TOKEN_ENCRYPTION_KEY`, `REDIS_PASSWORD`, `COOKIE_DOMAIN`, `GITHUB_REDIRECT_URI`, `S3_BUCKET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GEMINI_API_KEY`. 명령은 저장소 루트에서 실행한다.
 
@@ -178,6 +191,54 @@ sudo systemctl enable --now gamza-deploy.timer && systemctl list-timers gamza-de
 ```bash
 docker compose -f apps/server/docker-compose.prod.yml run --rm --build migrate migrate resolve --applied 0_init
 ```
+
+### DB 백업 켜기 (사용자가 처음 한 번, I11)
+
+**1. 개인 컴퓨터: age 키 만들기**
+
+```bash
+brew install age
+age-keygen -o gamza-backup.key   # 화면에 나오는 age1...이 공개키다
+```
+
+개인키 파일은 저장소와 서버 밖(비밀번호 관리자 등)에 보관한다. 잃으면 백업을 풀 수 없다.
+
+**2. OCI 콘솔 (오사카)**
+
+1. 스토리지 → 버킷 → 버킷 만들기: 이름 `gamza-db-backup`, 기본 스토리지 계층 표준, 공개로 바꾸지 않는다(기본값 비공개).
+2. ID 및 보안 → 정책 → 루트 컴파트먼트에 정책 만들기. 이것이 없으면 수명 규칙이 아무 일도 하지 않는다.
+   `Allow service objectstorage-ap-osaka-1 to manage object-family in compartment <버킷이 있는 컴파트먼트 이름>`
+3. 버킷 → 수명 주기 정책 규칙 만들기: 작업 "삭제", 30일. 규칙은 하루 한 번 돌고, 새 규칙은 적용까지 최대 24시간 걸린다.
+4. 버킷 → 사전 인증된 요청 만들기: 대상 "버킷", 접근 유형 "객체 쓰기 허용", 객체 목록 허용 끔, 만료는 1년 뒤. **URL은 이때 한 번만 보이니 바로 복사한다.** 만료일을 달력에 적어 두고 그 전에 새로 만든다. 만든 사람의 권한이 바뀌거나 계정이 지워져도 PAR이 멈춘다.
+
+**3. 서버**
+
+```bash
+sudo apt install -y age
+cd ~/gamza-tech-blog && git pull --ff-only
+# apps/server/.env에 두 줄을 더한다(이름은 .env.example). PAR 주소는 /o/로 끝난다
+#   BACKUP_PAR_URL=https://objectstorage.ap-osaka-1.oraclecloud.com/p/.../o/
+#   BACKUP_AGE_RECIPIENT=age1...
+sudo cp apps/server/deploy/gamza-backup.service apps/server/deploy/gamza-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+# 첫 회차를 직접 돌린다. "백업 끝: gamza-...sql.gz.age"가 나오고 콘솔의 버킷에 파일이 보여야 한다
+sudo systemctl start gamza-backup.service && journalctl -u gamza-backup -n 20 --no-pager
+sudo systemctl enable --now gamza-backup.timer && systemctl list-timers gamza-backup.timer
+```
+
+**4. 복원 확인 (개인 컴퓨터, 처음 한 번은 꼭)**
+
+콘솔에서 백업 파일을 내려받아 임시 DB에 복원해 본다. 복원하지 않은 백업은 확인된 백업이 아니다. 끝나면 내려받은 파일과 임시 DB를 지운다(회원 개인정보가 들어 있다).
+
+```bash
+docker run -d --name gamza-restore -e MYSQL_ROOT_PASSWORD=restore -e MYSQL_DATABASE=restored mysql:26.10.0
+# 30초쯤 기다린 뒤. 평문은 파일로 남기지 않고 바로 흘려 넣는다
+age -d -i <개인키 파일> <백업 파일> | gunzip | docker exec -i gamza-restore mysql -uroot -prestore restored
+docker exec gamza-restore mysql -uroot -prestore restored -e "SELECT COUNT(*) FROM posts; SELECT COUNT(*) FROM users;"
+docker rm -f gamza-restore
+```
+
+운영 DB를 되돌려야 할 때는 같은 방식으로 서버에서 `mysql` 컨테이너를 거쳐 HeatWave에 넣는다. 그 전에 지금 DB를 한 번 더 백업한다 **[미검증: 운영에서 해 보지 않았다]**.
 
 ### HTTPS 인증서 첫 발급 (서버에서 처음 한 번)
 
@@ -217,6 +278,14 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 ```
 
 ## 4. 확인한 것
+
+**DB 백업 스크립트 (2026-12-15, 개인 컴퓨터, 개발 DB `mysql:26.10.0`, 이슈 #129)**
+
+- 덤프 → 암호화 → 업로드(버킷 대신 로컬 폴더, `file://` 주소)가 끝나고 임시 폴더가 지워진다. 결과 180KB.
+- 비밀번호가 틀리면 종료 코드 1이고 아무것도 올리지 않는다.
+- 결과 파일을 시험용 키로 풀어 새 `mysql:26.10.0`에 복원하면 15개 표의 행 수가 개발 DB와 모두 같다.
+- `--skip-masking-policies`가 없으면 26.x의 `mysqldump`가 마스킹 정책 표 권한 오류를 출력한다(이때는 종료 코드 0으로 계속 진행했다).
+- 확인하지 못한 것: HeatWave에서의 권한·GTID 동작, 실제 PAR 업로드. 서버 첫 실행(위 "DB 백업 켜기" 3~4단계)에서 확인한다.
 
 **개인 컴퓨터(arm64)의 Docker, 시험용 `mysql:26.10.0` (2026-12-09)**
 
@@ -291,7 +360,7 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 3. ~~공개 전에 임시 값 교체~~ 운영용 GitHub OAuth 앱과 Gemini 키를 넣었다(4절). 운영 Gemini도 한 번 불러 확인했다(4절).
 4. ~~데이터 이전~~ 끝났다(4절). 개발 DB 덤프(MySQL 올리기 전, I9)는 사용자의 이전 데이터 폴더에 있고 회원 개인정보가 들어 있으니, 필요 없어지면 지운다.
 5. ~~CD~~ 켰다(I10, 4절). 배포 실패 알림은 없다(6절).
-6. **서버 밖 백업**: HeatWave 무료 자동 백업이 1일치뿐이라 정기 덤프를 서버 밖 비공개 저장소에 둔다(개인정보가 들어 있어 암호화).
+6. **서버 밖 백업**: 스크립트와 타이머를 만들었다(I11, 이슈 #129). 사용자가 OCI 설정과 서버 설치를 하고(3절 "DB 백업 켜기"), 첫 실행과 복원 확인이 남았다.
 7. ~~서버를 OCI로 옮기기~~ 서버, DB, DNS, HTTPS, 로그인, 데이터와 이미지까지 옮겼다(4절).
 8. ~~무료 플랜과 크레딧이 끝나는 때(2027-02-11) 처리~~ OCI로 옮기고 AWS 자원을 지우기로 해서 끝났다(I8). 다음 날 AWS 결제 화면에서 남은 요금이 없는지 본다.
 9. **DB 연결 풀**: 옛 서버는 최대 30개(Hikari 기본값, 환경변수로 바뀔 수 있다)였고 지금은 드라이버 기본값 10개다. HeatWave 무료 DB의 최대 연결 수는 확인하지 못했다.
@@ -311,6 +380,10 @@ $DC run --rm --entrypoint certbot certbot renew --dry-run
 - 서버 `.env`의 값은 서버에만 있다.
 - 자동 배포가 실패해도 알려 주는 곳이 없다(`journalctl -u gamza-deploy`에만 남고 2분마다 다시 시도한다). CI가 실패한 main 커밋도 `git pull`로 Compose·nginx 설정은 서버에 들어온다(이미지는 바뀌지 않는다).
 - 배포하는 동안 api 컨테이너를 새로 만드는 몇 초 사이 요청이 실패할 수 있다(서버 한 대).
+- DB 백업이 실패해도 알려 주는 곳이 없다(`journalctl -u gamza-backup`에만 남는다). 가끔 버킷에 최근 파일이 있는지 본다.
+- 백업용 PAR은 만료일이 있고, 만든 사람의 권한이 바뀌면 멈춘다(I11). 멈추면 업로드가 실패하고 위처럼 알림은 없다.
+- 백업과 DB가 같은 OCI 계정에 있다. 계정이 정지되면 둘 다 잃는다(클라우드 밖 사본은 두지 않기로 했다, I11).
+- 백업은 앱 계정(DB `gamza`의 모든 권한)으로 덤프한다. 읽기 전용 계정보다 넓다.
 
 ## 7. 서버 만드는 순서 (AWS, 사용자가 직접) — 2026-12-11부터 지우는 중이다. 기록으로 남긴다
 

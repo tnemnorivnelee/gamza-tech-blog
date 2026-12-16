@@ -1,0 +1,12 @@
+# db-backup.sh를 한 번 실행하는 작업. 직접 켜지 않고 gamza-backup.timer가 부른다.
+# 설치: docs/infra-plan.md의 "DB 백업 켜기". 기록: journalctl -u gamza-backup
+[Unit]
+Description=gamza DB 백업(서버 밖 비공개 버킷)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# docker 그룹에 든 일반 계정으로 실행한다(배포 작업과 같다).
+User=ubuntu
+ExecStart=/home/ubuntu/gamza-tech-blog/apps/server/deploy/db-backup.sh
