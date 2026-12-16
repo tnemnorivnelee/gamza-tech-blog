@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CommonModule } from './common/common.module.js';
 import { validateEnv } from './config/env.validation.js';
+import { AdmissionModule } from './modules/admission/admission.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { CommentModule } from './modules/comment/comment.module.js';
@@ -29,6 +30,7 @@ import { UserModule } from './modules/user/user.module.js';
     PostImageModule, // 글 이미지 업로드(임시 폴더)
     ProfileImageModule, // 프로필 이미지 바꾸기·지우기
     ChatModule, // 챗봇(Gemini)
+    AdmissionModule, // 합격 결과 조회
   ],
 })
 export class AppModule {}

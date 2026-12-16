@@ -5,6 +5,8 @@ import { Test } from '@nestjs/testing';
 import { ResponseDto } from '../../src/common/dto/response.dto.js';
 import { OkVoid } from '../../src/common/swagger/api-decorators.js';
 import { setupSwagger } from '../../src/common/swagger/setup-swagger.js';
+import { AdmissionController } from '../../src/modules/admission/admission.controller.js';
+import { AdmissionService } from '../../src/modules/admission/admission.service.js';
 import { AuthController } from '../../src/modules/auth/auth.controller.js';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
 import type { RequestWithUser } from '../../src/modules/auth/current-user.decorator.js';
@@ -51,6 +53,7 @@ export async function createFakeApp() {
   const moduleRef = await Test.createTestingModule({
     controllers: [
       FakeAdmissionController,
+      AdmissionController,
       AuthController,
       PostController,
       TagController,
@@ -64,6 +67,7 @@ export async function createFakeApp() {
       ChatController,
     ],
     providers: [
+      { provide: AdmissionService, useValue: {} },
       { provide: AuthService, useValue: {} },
       { provide: PostService, useValue: {} },
       { provide: PostWriteService, useValue: {} },

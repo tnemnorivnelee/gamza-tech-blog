@@ -21,7 +21,7 @@ datasource db {
   provider = "mysql"
 }
 
-// 합격 조회(1차 범위 밖). 테이블이 DB에 있으므로 스키마에 남긴다(빼면 이후 migrate가 지우려 한다).
+// 합격 조회. 공개 조회(lookup)만 옮겼고 관리자 API(목록·등록·수정·삭제)는 없다. 빼면 이후 migrate가 테이블을 지우려 한다.
 model AdmissionResult {
   admissionId    BigInt          @id @default(autoincrement()) @map("admission_id")
   createdAt      DateTime        @map("created_at") @db.DateTime(6)
