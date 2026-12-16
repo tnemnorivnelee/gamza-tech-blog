@@ -50,8 +50,9 @@ The browser never calls the backend directly. Follow `docs/bff-boundary-rules.md
 Run from the repository root (one `pnpm-lock.yaml`, Node from the root `.nvmrc`):
 
 ```
-pnpm dev:web                                          # next dev
+pnpm dev:web                             # next dev
 pnpm --filter @gamza/web lint            # eslint src
+pnpm --filter @gamza/web typecheck       # tsc --noEmit
 pnpm --filter @gamza/web test            # jest
 pnpm --filter @gamza/web build           # next build
 pnpm --filter @gamza/web gen:api         # regenerate src/generated/api

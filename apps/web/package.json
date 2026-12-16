@@ -17,6 +17,7 @@
     "build:analyze": "cross-env ANALYZE=true next build --webpack",
     "start": "next start",
     "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
     "gen:api": "openapi-generator-cli generate -i https://api.gamza.xyz/v3/api-docs/all -g typescript-fetch -o src/generated/api --additional-properties=typescriptThreePlus=true,useInterfaces=true,disableESLint=true",
     "test": "jest",
     "test:watch": "jest --watch",

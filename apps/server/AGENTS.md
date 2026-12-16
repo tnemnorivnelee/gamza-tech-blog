@@ -35,15 +35,15 @@ apps/server/docker-compose.dev.yml
 
 ## Commands
 
-Run from the repository root (installation and Node version: root `AGENTS.md`). The root scripts target this app.
+Run from the repository root (installation and Node version: root `AGENTS.md`). The root `lint`, `typecheck`, `test`, and `build` run both apps; add `--filter @gamza/server` for this app only.
 
 ```
-pnpm dev          # start the server in watch mode
-pnpm lint         # oxlint, type-aware (oxlint-tsgolint)
-pnpm typecheck    # tsc --noEmit (also covers test/)
-pnpm test         # vitest run
-pnpm build        # nest build
-pnpm dev:local    # start MySQL, Redis and the fake S3 (docker-compose.dev.yml), then the server
+pnpm dev                                  # start the server in watch mode
+pnpm --filter @gamza/server lint          # oxlint, type-aware (oxlint-tsgolint)
+pnpm --filter @gamza/server typecheck     # tsc --noEmit (also covers test/)
+pnpm --filter @gamza/server test          # vitest run
+pnpm --filter @gamza/server build         # nest build
+pnpm dev:local                            # start MySQL, Redis and the fake S3 (docker-compose.dev.yml), then the server
 ```
 
 Before opening a PR that touches `apps/server`, `lint`, `typecheck`, `test`, and `build` must all pass; CI runs them in the `check` job.

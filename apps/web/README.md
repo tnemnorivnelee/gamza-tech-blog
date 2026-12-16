@@ -79,6 +79,7 @@ fnm use && pnpm install
 pnpm dev:web                                              # HTTP 개발 서버
 pnpm --filter @gamza/web dev:https:local       # HTTPS 개발 서버 (로컬)
 pnpm --filter @gamza/web lint                  # 검사
+pnpm --filter @gamza/web typecheck             # 타입 검사
 pnpm --filter @gamza/web test
 pnpm --filter @gamza/web build
 ```
