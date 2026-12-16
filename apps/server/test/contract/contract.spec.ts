@@ -16,7 +16,7 @@ const contract = JSON.parse(
   ),
 ) as Contract;
 
-// 시험 단계에서는 가짜 컨트롤러가 흉내 내는 작업과 실제로 옮긴 작업(reissue, logout, 글 목록 4개, 글 상세·인기·홈 피드·태그, 사용자·소개 11개, 내 댓글·좋아요 3개, 이미지 3개)만 비교한다.
+// 시험 단계에서는 가짜 컨트롤러가 흉내 내는 작업과 실제로 옮긴 작업(reissue, logout, 글 목록 4개, 글 상세·인기·홈 피드·태그, 사용자·소개 11개, 프로젝트 목록, 내 댓글·좋아요 3개, 이미지 3개)만 비교한다.
 // 실제 컨트롤러가 늘면 이 목록을 없애고 계약 전체와 비교한다.
 // 합격 기준: 비교 결과가 빈 목록이어야 한다. 데코레이터로 표현이 안 되면 생성된 문서를 후처리해도 되지만
 // 판정은 이 비교가 한다.
@@ -54,6 +54,7 @@ const TRIAL = {
     'getPublicProfileByNickname',
     'getPendingUsers',
     'getIntroList',
+    'getAllProjects',
     'publishPost',
     'revisePost',
     'removePost',
@@ -97,9 +98,9 @@ describe('OpenAPI 계약', () => {
     it('없는 작업', () => {
       // 옮기지 않을 작업이어야 한다(1차 범위 밖인 읽기). 옮기는 작업을 쓰면 옮길 때마다 바꿔야 한다.
       const problems = diffContract(contract, doc, {
-        operations: ['getAllProjects'],
+        operations: ['getCommitHistories'],
       });
-      expect(problems).toContain('getAllProjects: 작업이 없다');
+      expect(problems).toContain('getCommitHistories: 작업이 없다');
     });
 
     it('빠진 필드', () => {
