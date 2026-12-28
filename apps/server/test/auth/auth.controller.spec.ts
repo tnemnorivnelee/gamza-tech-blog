@@ -85,7 +85,14 @@ async function createApp() {
     auth.startLogin({ githubId, role: USERS.get(githubId)?.role ?? 'USER' });
   const reissue = (refreshToken: string) =>
     request('POST', REISSUE, { cookie: `refreshToken=${refreshToken}` });
-  return { app, request, login, reissue, jwt: moduleRef.get(JwtTokenService) };
+  return {
+    app,
+    request,
+    login,
+    reissue,
+    jwt: moduleRef.get(JwtTokenService),
+    store: moduleRef.get(TokenStore),
+  };
 }
 
 type TestApp = Awaited<ReturnType<typeof createApp>>;
@@ -312,6 +319,18 @@ describe('POST /api/auth/reissue, /api/auth/me/logout', () => {
         expectCookiesExpired(res);
       },
     );
+
+    // 장애는 로그인이 끝난 것이 아니다. 쿠키를 지우면 잠깐의 장애로 접속 중인 사용자가 모두 로그아웃된다.
+    it('저장소 장애면 500 C004이고 쿠키를 건드리지 않아, 복구 뒤 같은 토큰으로 갱신된다', async () => {
+      const { refreshToken } = await t.login('octo');
+      vi.spyOn(t.store, 'rotate').mockRejectedValueOnce(
+        new Error('Command timed out'),
+      );
+      const res = await t.reissue(refreshToken);
+      expectErrorResponse(res, 500, 'C004');
+      expect(res.setCookies).toEqual([]);
+      expect((await t.reissue(refreshToken)).status).toBe(200);
+    });
 
     it('공개 경로다. 깨진 액세스 토큰을 같이 보내도 가드가 막지 않는다', async () => {
       const { refreshToken } = await t.login('octo');
