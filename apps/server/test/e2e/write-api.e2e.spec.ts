@@ -3,7 +3,6 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { AppModule } from '../../src/app.module.js';
-import { ErrorCode } from '../../src/common/error/error-code.js';
 import {
   GithubClient,
   GithubHttpError,
@@ -257,10 +256,18 @@ describe.skipIf(!reachable)(
       };
     }
 
-    const authorization = (who?: TestUser): Record<string, string> =>
-      who
-        ? { authorization: `Bearer ${jwt.createAccessToken(who.githubId)}` }
-        : {};
+    // 방금 재발급받은 것처럼 DB의 지금 role로 토큰을 만든다. 탈퇴해서 없는 사용자는 아직 만료되지 않은 토큰을 쓰는 셈이다.
+    async function authorization(
+      who?: TestUser,
+    ): Promise<Record<string, string>> {
+      if (!who) return {};
+      const { githubId } = who;
+      const row = await prisma.user.findUnique({ where: { githubId } });
+      const role = row?.role ?? 'USER';
+      return {
+        authorization: `Bearer ${jwt.createAccessToken({ githubId, role, sid: 'e2e' })}`,
+      };
+    }
 
     // 진짜 HTTP로 JSON을 주고받는다. 본문이 없는 요청에는 content-type을 붙이지 않는다.
     async function call(
@@ -272,7 +279,7 @@ describe.skipIf(!reachable)(
       const res = await fetch(`${baseUrl}${path}`, {
         method,
         headers: {
-          ...authorization(who),
+          ...(await authorization(who)),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         // GET에는 본문을 붙이지 않는다(본문이 없는 요청이다).
@@ -293,7 +300,7 @@ describe.skipIf(!reachable)(
       form.append(field, new Blob([PNG]), fileName);
       const res = await fetch(`${baseUrl}${path}`, {
         method,
-        headers: authorization(who),
+        headers: await authorization(who),
         body: form,
       });
       return { status: res.status, body: await res.json() };
@@ -774,12 +781,16 @@ describe.skipIf(!reachable)(
       expect(
         await prisma.user.count({ where: { userId: author.userId } }),
       ).toBe(1);
-      // 같은 토큰은 더 쓸 수 없다(사용자가 없다).
-      const stale = await call('GET', '/api/v1/users/me/role', mate);
-      expect(stale).toMatchObject({
-        status: ErrorCode.AUTHENTICATION_FAILED.status,
-        body: { data: ErrorCode.AUTHENTICATION_FAILED.code },
-      });
+      // 만료되지 않은 토큰은 가드를 지나지만, 사용자가 없어서 읽기도 쓰기도 되지 않는다.
+      expect(
+        await call('GET', '/api/v1/users/me/get/profile', mate),
+      ).toMatchObject({ status: 404, body: { code: 'U001' } });
+      const written = await call(
+        'POST',
+        `/api/v1/likes/${others.postId}`,
+        mate,
+      );
+      expect(written.status).toBeGreaterThanOrEqual(400);
     });
 
     it('자기소개를 쓴 사람의 탈퇴는 옛 서버처럼 실패하고 아무것도 지워지지 않는다', async () => {

@@ -28,7 +28,7 @@ const toProfileResponse = (profile: UserProfile): UserProfileResponse => ({
 // 공개 프로필의 글 목록은 글 모듈의 PostService가 만든다(옛 UserServiceImpl이 글 모듈의 조회 포트 postQueryPort를 쓴 것과 같다).
 // 옛 @Cacheable은 getCurrentUserProfile(userProfile)과 getPublicProfileByNickname(publicProfileAggregate)에 있었다.
 // 쓰기에서 캐시를 지우는 것은 updateProfile(userProfile) 하나뿐이다. completeProfile과 approveUserProfile은 옛 코드도 지우지 않아서,
-// 완성·승인 직전에 읽은 내 프로필은 최대 5분 동안 옛 role로 나간다(me/role은 DB를 읽어 바로 바뀐다).
+// 완성·승인 직전에 읽은 내 프로필은 최대 5분 동안 옛 role로 나간다(me/role은 토큰의 role이라 재발급하면 바뀐다).
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
@@ -76,6 +76,9 @@ export class UserService {
     const result = await this.writes.completeProfile(githubId, fields);
     if (result.status === 'USER_NOT_FOUND')
       throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+    // 이미 가입을 끝냈다. 가드가 role이 안 맞을 때 주는 코드와 같다(403 J005).
+    if (result.status === 'NOT_PRE_REGISTER')
+      throw new BusinessException(ErrorCode.AUTHENTICATION_FAILED);
     return toProfileResponse(result.profile);
   }
 
@@ -85,7 +88,7 @@ export class UserService {
     fields: ProfileFields,
   ): Promise<UserProfileResponse> {
     const result = await this.writes.updateProfile(githubId, fields);
-    if (result.status === 'USER_NOT_FOUND')
+    if (result.status !== 'UPDATED')
       throw new BusinessException(ErrorCode.USER_NOT_FOUND);
     await this.cache.evict('userProfile', githubId);
     return toProfileResponse(result.profile);

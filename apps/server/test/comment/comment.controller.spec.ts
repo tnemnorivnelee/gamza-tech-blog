@@ -99,7 +99,7 @@ async function createApp() {
     return { status: res.status, body: await res.json() };
   };
   const bearer = (githubId: string) => ({
-    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken(githubId)}`,
+    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken({ githubId, role: USERS.get(githubId)?.role ?? 'USER', sid: 'test-login' })}`,
   });
   return { app, service, get, send, bearer };
 }

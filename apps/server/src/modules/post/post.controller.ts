@@ -28,7 +28,7 @@ import {
 } from '../../common/swagger/api-decorators.js';
 import { Public } from '../auth/access.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import type { User } from '../user/user.repository.js';
+import type { AccessClaims } from '../auth/jwt-token.service.js';
 import { HomeFeedResponse } from './dto/home-feed-response.dto.js';
 import { PostDetailResponse } from './dto/post-detail-response.dto.js';
 import { PostListResponse } from './dto/post-list-response.dto.js';
@@ -59,7 +59,10 @@ export class PostController {
   @Post()
   @ApiBody({ type: PostRequest })
   @OkOf(PostResponse)
-  async publishPost(@CurrentUser() user: User, @Body() body: PostRequest) {
+  async publishPost(
+    @CurrentUser() user: AccessClaims,
+    @Body() body: PostRequest,
+  ) {
     const created = await this.writes.publishPost(user.githubId, body);
     return ResponseDto.of('게시물 작성 성공', created, 201);
   }
@@ -73,7 +76,7 @@ export class PostController {
   @ApiBody({ type: PostRequest })
   @OkOf(PostResponse)
   async revisePost(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Param('id') id: string,
     @Body() body: PostRequest,
   ) {
@@ -90,7 +93,7 @@ export class PostController {
   @Delete(':id')
   @ApiParam({ name: 'id', type: 'integer', format: 'int64' })
   @OkVoid()
-  async removePost(@CurrentUser() user: User, @Param('id') id: string) {
+  async removePost(@CurrentUser() user: AccessClaims, @Param('id') id: string) {
     await this.writes.removePost(user.githubId, parsePathLong('id', id));
     return ResponseDto.of('게시물 삭제 성공');
   }
@@ -120,7 +123,7 @@ export class PostController {
   @ApiPageable(DEFAULT_PAGE_SIZE)
   @OkPagedOf(PostListResponse)
   async getMyPosts(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Query() query: Record<string, unknown>,
   ) {
     const paged = await this.posts.getMyPosts(

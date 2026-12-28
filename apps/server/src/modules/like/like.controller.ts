@@ -10,7 +10,7 @@ import {
   OkString,
 } from '../../common/swagger/api-decorators.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import type { User } from '../user/user.repository.js';
+import type { AccessClaims } from '../auth/jwt-token.service.js';
 import { LikeResponse } from './dto/like-response.dto.js';
 import { LikeService } from './like.service.js';
 
@@ -29,7 +29,7 @@ export class LikeController {
   @ApiPageable(DEFAULT_PAGE_SIZE)
   @OkPagedOf(LikeResponse)
   async getMyLikes(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Query() query: Record<string, unknown>,
   ) {
     const paged = await this.likes.getMyLikes(
@@ -45,7 +45,10 @@ export class LikeController {
   @Post(':postId')
   @ApiParam({ name: 'postId', type: 'integer', format: 'int64' })
   @OkString()
-  async likePost(@CurrentUser() user: User, @Param('postId') postId: string) {
+  async likePost(
+    @CurrentUser() user: AccessClaims,
+    @Param('postId') postId: string,
+  ) {
     await this.likes.likePost(user.githubId, parsePathLong('postId', postId));
     return ResponseDto.of('좋아요 추가 성공', undefined, 201);
   }
@@ -55,7 +58,10 @@ export class LikeController {
   @Delete(':postId')
   @ApiParam({ name: 'postId', type: 'integer', format: 'int64' })
   @OkString()
-  async unlikePost(@CurrentUser() user: User, @Param('postId') postId: string) {
+  async unlikePost(
+    @CurrentUser() user: AccessClaims,
+    @Param('postId') postId: string,
+  ) {
     await this.likes.unlikePost(user.githubId, parsePathLong('postId', postId));
     return ResponseDto.of('좋아요 취소 성공');
   }
@@ -66,7 +72,7 @@ export class LikeController {
   @ApiParam({ name: 'postId', type: 'integer', format: 'int64' })
   @OkBoolean()
   async isPostLiked(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Param('postId') postId: string,
   ) {
     return ResponseDto.of(

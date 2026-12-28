@@ -12,6 +12,7 @@ import {
 // 멤버마다 status 값이 하나라서 TS가 상태를 보고 안의 값을 좁혀 준다.
 export type ProfileWriteResult =
   | { readonly status: 'USER_NOT_FOUND' }
+  | { readonly status: 'NOT_PRE_REGISTER' }
   | { readonly status: 'UPDATED'; readonly profile: UserProfile };
 
 export type ApproveResult =
@@ -41,7 +42,8 @@ export class UserWriteRepository {
   }
 
   // 옛 completeProfile(MapStruct)은 요청의 네 칸을 그대로 덮어쓴다. 이메일이 null이면 있던 이메일도 비운다.
-  // 저장하면 role이 PENDING이 된다(옛 user.setUserRole(PENDING)).
+  // 저장하면 role이 PENDING이 된다(옛 user.setUserRole(PENDING)). 가입 전(PRE_REGISTER)일 때만 쓴다:
+  // 가드는 토큰의 role만 보므로, 옛 토큰으로 다시 부르면 이미 승인된 사용자가 PENDING으로 되돌아갈 수 있다.
   completeProfile(
     githubId: string,
     fields: ProfileFields,
@@ -67,9 +69,11 @@ export class UserWriteRepository {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.user.findUnique({
         where: { githubId },
-        select: { updatedAt: true },
+        select: { updatedAt: true, role: true },
       });
       if (!before) return { status: 'USER_NOT_FOUND' };
+      if (data.role === 'PENDING' && before.role !== 'PRE_REGISTER')
+        return { status: 'NOT_PRE_REGISTER' };
       const row = await tx.user.update({
         where: { githubId },
         data: { ...data, updatedAt: kstWallClockNow() },

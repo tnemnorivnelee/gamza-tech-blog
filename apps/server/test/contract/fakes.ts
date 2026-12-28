@@ -10,6 +10,7 @@ import { AdmissionService } from '../../src/modules/admission/admission.service.
 import { AuthController } from '../../src/modules/auth/auth.controller.js';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
 import type { RequestWithUser } from '../../src/modules/auth/current-user.decorator.js';
+import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { ChatController } from '../../src/modules/chat/chat.controller.js';
 import { ChatService } from '../../src/modules/chat/chat.service.js';
 import { CommentController } from '../../src/modules/comment/comment.controller.js';
@@ -72,6 +73,7 @@ export async function createFakeApp() {
     providers: [
       { provide: AdmissionService, useValue: {} },
       { provide: AuthService, useValue: {} },
+      { provide: JwtTokenService, useValue: {} },
       { provide: PostService, useValue: {} },
       { provide: PostWriteService, useValue: {} },
       { provide: TagService, useValue: {} },
@@ -97,7 +99,7 @@ export async function createFakeApp() {
   const app = moduleRef.createNestApplication();
   // 가드가 없는 앱이라 로그인한 사용자를 흉내 낸다. 진짜 컨트롤러의 @CurrentUser()가 request.user를 읽는다.
   app.use((request: RequestWithUser, _response: unknown, next: () => void) => {
-    request.user = { githubId: 'contract-test', role: 'USER', email: null };
+    request.user = { githubId: 'contract-test', role: 'USER', sid: 'contract' };
     next();
   });
   setupSwagger(app);

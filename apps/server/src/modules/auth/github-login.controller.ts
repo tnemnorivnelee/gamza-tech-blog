@@ -7,6 +7,7 @@ import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { Public } from './access.decorator.js';
 import { setAccessTokenCookie, setRefreshTokenCookie } from './auth-cookie.js';
 import { GithubLoginService } from './github-login.service.js';
+import { JwtTokenService } from './jwt-token.service.js';
 
 // 세션에 넣어 두는 값의 이름과 타입을 알려 준다(req.session.oauthState를 타입 오류 없이 쓰려는 것이다).
 declare module 'express-session' {
@@ -40,6 +41,7 @@ export class GithubLoginController {
 
   constructor(
     private readonly githubLogin: GithubLoginService,
+    private readonly jwt: JwtTokenService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -85,13 +87,13 @@ export class GithubLoginController {
       setAccessTokenCookie(
         res,
         accessToken,
-        this.config.get('ACCESS_TOKEN_TTL_SECONDS', { infer: true }),
+        this.jwt.remainingSeconds(accessToken),
         domain,
       );
       setRefreshTokenCookie(
         res,
         refreshToken,
-        this.config.get('REFRESH_TOKEN_TTL_SECONDS', { infer: true }),
+        this.jwt.remainingSeconds(refreshToken),
         domain,
       );
       res.redirect(this.githubLogin.redirectUrl(query.location));

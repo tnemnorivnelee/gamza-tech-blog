@@ -23,7 +23,7 @@ export const oldAccessRules: Readonly<Record<string, Access>> = {
   reissue: 'public',
   searchPosts: 'public',
 
-  // 로그인(USER, ADMIN) 27개. 기본 규칙이라 컨트롤러에 꼬리표를 붙이지 않는다.
+  // 로그인(USER, ADMIN) 26개. 기본 규칙이라 컨트롤러에 꼬리표를 붙이지 않는다.
   addComment: LOGIN,
   createIntro: LOGIN,
   createProject: LOGIN,
@@ -40,7 +40,6 @@ export const oldAccessRules: Readonly<Record<string, Access>> = {
   getProfileImage: LOGIN,
   isPostLiked: LOGIN,
   likePost: LOGIN,
-  logout: LOGIN,
   publishPost: LOGIN,
   removePost: LOGIN,
   revisePost: LOGIN,
@@ -61,9 +60,11 @@ export const oldAccessRules: Readonly<Record<string, Access>> = {
   getPendingUsers: ADMIN,
   update: ADMIN,
 
-  // 특수 2개
+  // 특수 3개
   getCurrentUserRole: ['USER', 'PRE_REGISTER', 'PENDING', 'ADMIN'],
   completeProfile: ['PRE_REGISTER'],
+  // 옛 규칙은 LOGIN이었다. 가입 중이거나 승인을 기다리는 사용자도 로그아웃할 수 있게 바꿨다(#139, improvement-candidates.md 7번).
+  logout: ['USER', 'PRE_REGISTER', 'PENDING', 'ADMIN'],
 };
 
 // SecurityConfig는 로그인(USER, ADMIN)을 요구하는데 JwtSkipPathMatcher는 토큰 검사를 건너뛰는 경로다.

@@ -27,7 +27,7 @@ import { TokenStore } from './token-store.js';
 // exports에 적은 것만 다른 모듈이 쓸 수 있다.
 @Module({
   imports: [
-    // 가드가 UserRepository를 쓴다. 다른 모듈의 부품은 그 모듈을 imports에 적어야 주입받을 수 있다.
+    // 로그인과 재발급이 UserRepository를 쓴다. 다른 모듈의 부품은 그 모듈을 imports에 적어야 주입받을 수 있다.
     UserModule,
     // RedisTokenStore가 쓰는 Redis 연결(Redis 클래스)을 내주는 모듈.
     RedisModule,

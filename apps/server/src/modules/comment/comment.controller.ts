@@ -22,7 +22,7 @@ import {
   OkString,
 } from '../../common/swagger/api-decorators.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import type { User } from '../user/user.repository.js';
+import type { AccessClaims } from '../auth/jwt-token.service.js';
 import { CommentService } from './comment.service.js';
 import { CommentListResponse } from './dto/comment-list-response.dto.js';
 import { CommentRequest } from './dto/comment-request.dto.js';
@@ -47,7 +47,7 @@ export class CommentController {
   @ApiPageable(DEFAULT_PAGE_SIZE)
   @OkPagedOf(CommentListResponse)
   async getMyComments(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Query() query: Record<string, unknown>,
   ) {
     const paged = await this.comments.getMyComments(
@@ -66,7 +66,7 @@ export class CommentController {
   @ApiBody({ type: CommentRequest })
   @OkOf(CommentResponse)
   async addComment(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Param('postId') postId: string,
     @Body() body: CommentRequest,
   ) {
@@ -85,7 +85,7 @@ export class CommentController {
   @ApiParam({ name: 'commentId', type: 'integer', format: 'int64' })
   @OkString()
   async deleteComment(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Param('commentId') commentId: string,
   ) {
     await this.comments.deleteComment(

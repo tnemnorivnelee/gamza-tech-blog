@@ -70,7 +70,7 @@ async function createApp() {
   const baseUrl = await app.getUrl();
 
   const bearer = (githubId: string) => ({
-    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken(githubId)}`,
+    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken({ githubId, role: USERS.get(githubId)?.role ?? 'USER', sid: 'test-login' })}`,
   });
   const send = async (
     method: 'PUT' | 'POST' | 'DELETE',

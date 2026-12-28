@@ -7,46 +7,48 @@ import { validateEnv } from '../../src/config/env.validation.js';
 import { Public, Roles } from '../../src/modules/auth/access.decorator.js';
 import { AuthModule } from '../../src/modules/auth/auth.module.js';
 import { CurrentUser } from '../../src/modules/auth/current-user.decorator.js';
-import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
-import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
+import {
+  type AccessClaims,
+  JwtTokenService,
+} from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
 import {
-  type User,
   UserRepository,
+  type UserRole,
 } from '../../src/modules/user/user.repository.js';
 
 // 가드 시험용 컨트롤러. 응답은 가드가 request.user에 무엇을 붙였는지만 보여 준다.
-const who = (user?: User) => ({ githubId: user?.githubId ?? null });
+const who = (user?: AccessClaims) => ({ githubId: user?.githubId ?? null });
 
 @Controller('fx')
 class FixtureController {
   // 꼬리표가 없으면 기본 규칙(USER, ADMIN)이다.
   @Get('default')
-  byDefault(@CurrentUser() user?: User) {
+  byDefault(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Public()
   @Get('public')
-  open(@CurrentUser() user?: User) {
+  open(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Roles('ADMIN')
   @Get('admin')
-  adminOnly(@CurrentUser() user?: User) {
+  adminOnly(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Roles('USER', 'PRE_REGISTER', 'PENDING', 'ADMIN')
   @Get('all-roles')
-  anyRole(@CurrentUser() user?: User) {
+  anyRole(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Roles('PRE_REGISTER')
   @Get('pre-register')
-  preRegisterOnly(@CurrentUser() user?: User) {
+  preRegisterOnly(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 }
@@ -56,19 +58,19 @@ class FixtureController {
 @Controller('fx-class')
 class ClassLevelController {
   @Get('inherit')
-  inherit(@CurrentUser() user?: User) {
+  inherit(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Public()
   @Get('public')
-  open(@CurrentUser() user?: User) {
+  open(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 
   @Roles('USER')
   @Get('override')
-  override(@CurrentUser() user?: User) {
+  override(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 }
@@ -79,16 +81,16 @@ class ClassLevelController {
 class PublicClassController {
   @Roles('ADMIN')
   @Get('admin')
-  adminLooking(@CurrentUser() user?: User) {
+  adminLooking(@CurrentUser() user?: AccessClaims) {
     return who(user);
   }
 }
 
-const USERS = new Map<string, User>([
-  ['octo', { githubId: 'octo', role: 'USER', email: null }],
-  ['boss', { githubId: 'boss', role: 'ADMIN', email: null }],
-  ['newbie', { githubId: 'newbie', role: 'PRE_REGISTER', email: null }],
-  ['waiting', { githubId: 'waiting', role: 'PENDING', email: null }],
+const ROLES = new Map<string, UserRole>([
+  ['octo', 'USER'],
+  ['boss', 'ADMIN'],
+  ['newbie', 'PRE_REGISTER'],
+  ['waiting', 'PENDING'],
 ]);
 
 describe('AuthGuard', () => {
@@ -96,7 +98,10 @@ describe('AuthGuard', () => {
   let app: INestApplication;
   let baseUrl: string;
   let jwt: JwtTokenService;
-  let tokenStore: TokenStore;
+
+  const unexpected = () => {
+    throw new Error('가드는 저장소를 부르지 않는다');
+  };
 
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({
@@ -115,22 +120,17 @@ describe('AuthGuard', () => {
         PublicClassController,
       ],
     })
-      // 사용자 저장소와 토큰 저장소를 시험용으로 바꿔 끼운다. src에는 시험용 시드 기능을 두지 않았다.
-      // 토큰 저장소는 가짜(메모리)를 쓴다. 가드 규칙을 보는 시험이라 Redis가 필요 없다.
+      // 가드는 토큰만 본다. 저장소를 부르면 던지게 해서, DB나 Redis를 조회하면 시험이 실패한다.
       .overrideProvider(UserRepository)
-      .useValue({
-        findByGithubId: (githubId: string) =>
-          Promise.resolve(USERS.get(githubId)),
-      })
+      .useValue({ findByGithubId: unexpected })
       .overrideProvider(TokenStore)
-      .useClass(InMemoryTokenStore)
+      .useValue({ rotate: unexpected })
       .compile();
     app = moduleRef.createNestApplication();
     setupSwagger(app);
     await app.listen(0);
     baseUrl = await app.getUrl();
     jwt = moduleRef.get(JwtTokenService);
-    tokenStore = moduleRef.get(TokenStore);
   });
 
   afterAll(() => app.close());
@@ -139,15 +139,21 @@ describe('AuthGuard', () => {
     const res = await fetch(`${baseUrl}${path}`, { headers });
     return { status: res.status, body: await res.json() };
   };
+  const accessToken = (githubId: string) =>
+    jwt.createAccessToken({
+      githubId,
+      role: ROLES.get(githubId) ?? 'USER',
+      sid: 'login-1',
+    });
   const bearer = (githubId: string) => ({
-    authorization: `Bearer ${jwt.createAccessToken(githubId)}`,
+    authorization: `Bearer ${accessToken(githubId)}`,
   });
   // 2시간 전에 만든 토큰이라 이미 만료됐다(기본 수명 1시간).
   const expiredToken = (githubId: string) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(Date.now() - 2 * 3600 * 1000);
-      return jwt.createAccessToken(githubId);
+      return accessToken(githubId);
     } finally {
       vi.useRealTimers();
     }
@@ -179,7 +185,7 @@ describe('AuthGuard', () => {
     });
 
     it('ACCESS 헤더도 Bearer가 필요하다. 접두어가 없으면 오류가 아니라 없는 것으로 본다(403 J004)', async () => {
-      const token = jwt.createAccessToken('octo');
+      const token = accessToken('octo');
       expectFailure(await call('/fx/default', { access: token }), 403, 'J004');
     });
 
@@ -193,14 +199,14 @@ describe('AuthGuard', () => {
 
     it('ACCESS가 Authorization보다 먼저다', async () => {
       const res = await call('/fx/default', {
-        access: `Bearer ${jwt.createAccessToken('boss')}`,
+        access: `Bearer ${accessToken('boss')}`,
         ...bearer('octo'),
       });
       expect(res.body).toEqual({ githubId: 'boss' });
     });
 
     it('소문자 bearer는 없는 것으로 본다(403 J004)', async () => {
-      const token = jwt.createAccessToken('octo');
+      const token = accessToken('octo');
       expectFailure(
         await call('/fx/default', { authorization: `bearer ${token}` }),
         403,
@@ -212,7 +218,7 @@ describe('AuthGuard', () => {
       '%s 쿠키의 값을 그대로 토큰으로 쓴다',
       async (name) => {
         const res = await call('/fx/default', {
-          cookie: `${name}=${jwt.createAccessToken('octo')}`,
+          cookie: `${name}=${accessToken('octo')}`,
         });
         expect(res.body).toEqual({ githubId: 'octo' });
       },
@@ -220,7 +226,7 @@ describe('AuthGuard', () => {
 
     it('쿠키가 헤더보다 먼저다', async () => {
       const res = await call('/fx/default', {
-        cookie: `authorization=${jwt.createAccessToken('boss')}`,
+        cookie: `authorization=${accessToken('boss')}`,
         ...bearer('octo'),
       });
       expect(res.body).toEqual({ githubId: 'boss' });
@@ -235,7 +241,7 @@ describe('AuthGuard', () => {
     });
 
     it('쿠키 값에 Bearer를 붙이면 토큰 모양이 아니라서 400 C005', async () => {
-      const token = jwt.createAccessToken('octo');
+      const token = accessToken('octo');
       expectFailure(
         await call('/fx/default', { cookie: `authorization=Bearer ${token}` }),
         400,
@@ -253,7 +259,7 @@ describe('AuthGuard', () => {
     });
 
     it('서명이 다른 토큰은 400 C005', async () => {
-      const token = jwt.createAccessToken('octo');
+      const token = accessToken('octo');
       const tampered = `${token.slice(0, -2)}${token.endsWith('AA') ? 'BB' : 'AA'}`;
       expectFailure(
         await call('/fx/default', { authorization: `Bearer ${tampered}` }),
@@ -273,44 +279,19 @@ describe('AuthGuard', () => {
       );
     });
 
-    it('블랙리스트에 오른 토큰은 403 J001', async () => {
-      const token = jwt.createAccessToken('octo');
-      const headers = { authorization: `Bearer ${token}` };
-      expect((await call('/fx/default', headers)).status).toBe(200);
-
-      await tokenStore.blacklistAccessToken(token, 60);
-      expectFailure(await call('/fx/default', headers), 403, 'J001');
-    });
-
-    it('토큰은 맞는데 저장소에 사용자가 없으면 403 J005', async () => {
-      expectFailure(await call('/fx/default', bearer('ghost')), 403, 'J005');
-    });
-  });
-
-  // 검사 순서는 옛 필터와 같다: 찾기 → 서명·만료 → 블랙리스트 → 사용자 → role.
-  describe('검사 순서', () => {
-    it('만료됐고 블랙리스트에도 있으면 C005가 먼저다', async () => {
-      const token = expiredToken('octo');
-      await tokenStore.blacklistAccessToken(token, 60);
+    // 같은 키로 서명한 진짜 토큰이지만 종류가 다르다. 30일짜리가 액세스 토큰 자리에서 통하면 안 된다.
+    it('리프레시 토큰은 액세스 토큰으로 쓸 수 없다(400 C005)', async () => {
+      const refresh = jwt.createRefreshToken({
+        githubId: 'octo',
+        sid: 'login-1',
+        jti: 'r-1',
+        exp: Math.floor(Date.now() / 1000) + 60,
+      });
       expectFailure(
-        await call('/fx/default', { authorization: `Bearer ${token}` }),
+        await call('/fx/default', { authorization: `Bearer ${refresh}` }),
         400,
         'C005',
       );
-    });
-
-    it('블랙리스트에 있고 사용자도 없으면 J001이 먼저다', async () => {
-      const token = jwt.createAccessToken('ghost');
-      await tokenStore.blacklistAccessToken(token, 60);
-      expectFailure(
-        await call('/fx/default', { authorization: `Bearer ${token}` }),
-        403,
-        'J001',
-      );
-    });
-
-    it('사용자가 없으면 role 검사 전에 J005다', async () => {
-      expectFailure(await call('/fx/admin', bearer('ghost')), 403, 'J005');
     });
   });
 
@@ -322,13 +303,7 @@ describe('AuthGuard', () => {
       });
     });
 
-    it('쓰레기 토큰이나 블랙리스트 토큰이어도 통과한다(검사 자체를 건너뛴다)', async () => {
-      const token = jwt.createAccessToken('octo');
-      await tokenStore.blacklistAccessToken(token, 60);
-      const res = await call('/fx/public', {
-        authorization: `Bearer ${token}`,
-      });
-      expect(res.status).toBe(200);
+    it('쓰레기 토큰이어도 통과한다(검사 자체를 건너뛴다)', async () => {
       expect(
         (await call('/fx/public', { authorization: 'Bearer x' })).status,
       ).toBe(200);
@@ -355,7 +330,7 @@ describe('AuthGuard', () => {
     });
 
     it('@Roles로 네 role을 모두 허용할 수 있다', async () => {
-      for (const id of USERS.keys()) {
+      for (const id of ROLES.keys()) {
         expect((await call('/fx/all-roles', bearer(id))).status).toBe(200);
       }
     });

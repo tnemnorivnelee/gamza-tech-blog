@@ -9,6 +9,7 @@ import {
   GithubClient,
   type GithubProfile,
 } from '../../src/infra/github/github-client.js';
+import { AuthService } from '../../src/modules/auth/auth.service.js';
 import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
 import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
@@ -201,7 +202,7 @@ async function createApp(env: Record<string, string> = {}) {
     login,
     users: moduleRef.get(UserRepository),
     jwt: moduleRef.get(JwtTokenService),
-    tokens: moduleRef.get(TokenStore),
+    auth: moduleRef.get(AuthService),
     githubTokens: moduleRef.get<GithubTokenStore, InMemoryGithubTokenStore>(
       GithubTokenStore,
     ),
@@ -214,6 +215,20 @@ const authCookies = (res: { setCookies: { name: string }[] }) =>
   res.setCookies.filter(
     (c) => c.name === 'authorization' || c.name === 'refreshToken',
   );
+
+const cookieValue = (
+  res: { setCookies: { name: string; value: string }[] },
+  name: string,
+) => res.setCookies.find((c) => c.name === name)?.value ?? '';
+// 쿠키 수명은 토큰의 남은 초(버림)라서, 토큰을 만든 뒤 흐른 시간만큼 조금 작을 수 있다.
+const expectMaxAge = (
+  cookie: { attrs: Map<string, string> } | undefined,
+  seconds: number,
+) => {
+  const maxAge = Number(cookie?.attrs.get('max-age'));
+  expect(maxAge).toBeGreaterThan(seconds - 5);
+  expect(maxAge).toBeLessThanOrEqual(seconds);
+};
 
 describe('GitHub 로그인', () => {
   let t: TestApp;
@@ -329,20 +344,19 @@ describe('GitHub 로그인', () => {
       expect(authCookies(res)).toHaveLength(2);
     });
 
-    it('액세스 쿠키(authorization)와 리프레시 쿠키(refreshToken)의 속성은 옛 CookieUtils와 같다', async () => {
+    it('액세스 쿠키(authorization)와 리프레시 쿠키(refreshToken)는 둘 다 HttpOnly이고 수명은 토큰과 같다', async () => {
       const res = await t.login();
 
       const access = res.setCookies.find((c) => c.name === 'authorization');
       const refresh = res.setCookies.find((c) => c.name === 'refreshToken');
-      // 프론트가 읽는 쿠키라서 HttpOnly가 아니다.
-      expect(access?.attrs.get('max-age')).toBe('3600');
+      expectMaxAge(access, 3600);
       expect(access?.attrs.get('domain')).toBe('.gamza.xyz');
       expect(access?.attrs.get('path')).toBe('/');
       expect(access?.attrs.get('samesite')).toBe('Lax');
       expect(access?.attrs.has('secure')).toBe(true);
-      expect(access?.attrs.has('httponly')).toBe(false);
+      expect(access?.attrs.has('httponly')).toBe(true);
       // 자바스크립트가 못 읽고, 프론트와 API 도메인이 달라도 보내려고 None이다.
-      expect(refresh?.attrs.get('max-age')).toBe(String(REFRESH_TTL));
+      expectMaxAge(refresh, REFRESH_TTL);
       expect(refresh?.attrs.get('domain')).toBe('.gamza.xyz');
       expect(refresh?.attrs.get('path')).toBe('/');
       expect(refresh?.attrs.get('samesite')).toBe('None');
@@ -350,35 +364,26 @@ describe('GitHub 로그인', () => {
       expect(refresh?.attrs.has('httponly')).toBe(true);
     });
 
-    it('두 토큰은 이 사용자의 것이고, 리프레시 토큰은 저장소에 적힌다', async () => {
+    it('액세스 토큰에는 DB의 role이 담기고, 두 토큰은 같은 로그인 번호를 가진다', async () => {
       const res = await t.login();
 
-      const access = res.setCookies.find((c) => c.name === 'authorization');
-      const refresh = res.setCookies.find((c) => c.name === 'refreshToken');
-      expect(t.jwt.verify(access?.value ?? '')).toBe('g_1001');
-      expect(t.jwt.verify(refresh?.value ?? '')).toBe('g_1001');
-      expect(
-        await t.tokens.findGithubIdByRefreshToken(refresh?.value ?? ''),
-      ).toBe('g_1001');
+      const access = t.jwt.verifyAccess(cookieValue(res, 'authorization'));
+      const refresh = t.jwt.verifyRefresh(cookieValue(res, 'refreshToken'));
+      const user = await t.users.findByGithubId('g_1001');
+      expect(access).toMatchObject({ githubId: 'g_1001', role: user?.role });
+      expect(refresh).toMatchObject({ githubId: 'g_1001', sid: access?.sid });
     });
 
-    it('다시 로그인하면 이전 리프레시 토큰은 쓸 수 없다(사용자당 하나)', async () => {
+    it('다시 로그인해도 다른 기기의 로그인은 그대로다(로그인마다 따로 센다)', async () => {
       const first = await t.login();
       const second = await t.login();
 
-      const oldRefresh = first.setCookies.find(
-        (c) => c.name === 'refreshToken',
-      );
-      const newRefresh = second.setCookies.find(
-        (c) => c.name === 'refreshToken',
-      );
-      expect(oldRefresh?.value).not.toBe(newRefresh?.value);
-      expect(
-        await t.tokens.findGithubIdByRefreshToken(oldRefresh?.value ?? ''),
-      ).toBeUndefined();
-      expect(
-        await t.tokens.findGithubIdByRefreshToken(newRefresh?.value ?? ''),
-      ).toBe('g_1001');
+      for (const res of [first, second]) {
+        const refreshToken = cookieValue(res, 'refreshToken');
+        await expect(t.auth.reissue(refreshToken)).resolves.toMatchObject({
+          accessToken: expect.any(String),
+        });
+      }
     });
 
     // location은 콜백 요청에서 읽는다. 허용 목록(기본은 blog 하나)에 없거나 값이 없으면 기본값이다.

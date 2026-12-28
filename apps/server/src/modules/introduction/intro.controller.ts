@@ -23,7 +23,7 @@ import {
 } from '../../common/swagger/api-decorators.js';
 import { Public } from '../auth/access.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import type { User } from '../user/user.repository.js';
+import type { AccessClaims } from '../auth/jwt-token.service.js';
 import {
   IntroCreateRequest,
   validateIntroCreateRequest,
@@ -64,7 +64,7 @@ export class IntroController {
   @ApiBody({ type: IntroCreateRequest })
   @OkOf(IntroResponse)
   async createIntro(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Body() body: IntroCreateRequest,
   ) {
     validateIntroCreateRequest(body);
@@ -78,7 +78,7 @@ export class IntroController {
   @ApiParam({ name: 'introId', type: 'integer', format: 'int64' })
   @OkVoid()
   async deleteIntro(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @Param('introId') introId: string,
   ) {
     await this.intros.deleteIntro(

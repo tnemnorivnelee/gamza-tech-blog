@@ -353,6 +353,17 @@ describe('UserService', () => {
         ).rejects.toMatchObject({ errorCode: ErrorCode.USER_NOT_FOUND });
       });
 
+      it('이미 가입을 끝낸 사용자면 403 J005다', async () => {
+        const { service, writes } = setup();
+        writes.completeProfile.mockResolvedValue({
+          status: 'NOT_PRE_REGISTER',
+        });
+
+        await expect(
+          service.completeProfile('octo', FIELDS),
+        ).rejects.toMatchObject({ errorCode: ErrorCode.AUTHENTICATION_FAILED });
+      });
+
       it('캐시를 지우지 않는다', async () => {
         const { service, redis } = setup();
         withCache(redis);
