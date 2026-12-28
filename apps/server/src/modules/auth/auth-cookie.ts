@@ -25,7 +25,11 @@ const refreshCookieOptions = (domain?: string): CookieOptions => ({
   sameSite: 'none',
 });
 
-// 로그인과 재발급이 같이 쓴다. 두 쿠키의 수명은 담긴 토큰의 남은 수명이다.
+// 액세스 쿠키를 토큰보다 이만큼 먼저 없앤다. 브라우저는 쿠키를 받은 때부터 세어서 응답이 오는 시간만큼 늦게 지우고, 요청이 가는 동안에도 토큰이 만료될 수 있다.
+// 쿠키가 먼저 없어지면 프론트(proxy.ts)가 만료된 토큰을 보내지 않고 재발급부터 받는다.
+const ACCESS_COOKIE_MARGIN_SECONDS = 10;
+
+// 로그인과 재발급이 같이 쓴다. 쿠키의 수명은 담긴 토큰의 남은 수명이고, 액세스 쿠키만 조금 짧다.
 // res.cookie는 Set-Cookie 헤더를 붙인다. Express의 maxAge는 밀리초이고 헤더에는 초(Max-Age)로 나간다.
 export function setAuthCookies(
   res: Response,
@@ -35,7 +39,11 @@ export function setAuthCookies(
 ): void {
   res.cookie(ACCESS_COOKIE, accessToken, {
     ...accessCookieOptions(domain),
-    maxAge: jwt.remainingSeconds(accessToken) * 1000,
+    maxAge:
+      Math.max(
+        jwt.remainingSeconds(accessToken) - ACCESS_COOKIE_MARGIN_SECONDS,
+        0,
+      ) * 1000,
   });
   res.cookie(REFRESH_COOKIE, refreshToken, {
     ...refreshCookieOptions(domain),

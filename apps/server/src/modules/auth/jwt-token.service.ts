@@ -87,7 +87,6 @@ export class JwtTokenService {
   }
 
   // 우리가 방금 만든 토큰의 남은 수명(초, 버림). 쿠키의 Max-Age로 쓴다.
-  // 버림이라 쿠키가 토큰보다 늦게 사라지지 않는다. 프론트는 쿠키가 없어진 것을 보고 재발급한다.
   remainingSeconds(token: string): number {
     const { exp } = this.jwt.decode<{ exp: number }>(token);
     return Math.max(Math.floor(exp - Date.now() / 1000), 0);

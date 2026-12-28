@@ -202,7 +202,6 @@ describe('JwtTokenService', () => {
     });
   });
 
-  // 쿠키가 토큰보다 늦게 사라지면 프론트가 만료된 토큰을 보낼 수 있어서 버림이다.
   it('remainingSeconds는 남은 초를 버림으로 돌려주고 0보다 작아지지 않는다', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

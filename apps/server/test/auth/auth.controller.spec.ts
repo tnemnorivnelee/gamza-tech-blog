@@ -222,8 +222,8 @@ describe('POST /api/auth/reissue, /api/auth/me/logout', () => {
         expectAuthCookieAttributes(cookie);
         expect(cookie.attrs.has('domain')).toBe(false);
       }
-      // 액세스는 새 1시간, 리프레시는 처음 마감까지 남은 시간(30일 - 1시간)이다.
-      expect(access.attrs.get('max-age')).toBe('3600');
+      // 액세스는 새 1시간에서 여유 10초를 뺀 값, 리프레시는 처음 마감까지 남은 시간(30일 - 1시간)이다.
+      expect(access.attrs.get('max-age')).toBe('3590');
       expect(refresh.attrs.get('max-age')).toBe(String(REFRESH_TTL - 3600));
     });
 
@@ -243,7 +243,7 @@ describe('POST /api/auth/reissue, /api/auth/me/logout', () => {
       const { refreshToken } = await t.login('waiting');
       const pending = await t.reissue(refreshToken);
       expect(cookieOf(pending, 'authorization').attrs.get('max-age')).toBe(
-        '60',
+        '50',
       );
 
       const waiting = USERS.get('waiting') as User;
@@ -255,7 +255,7 @@ describe('POST /api/auth/reissue, /api/auth/me/logout', () => {
         );
         const access = cookieOf(approved, 'authorization');
         expect(t.jwt.verifyAccess(access.value)?.role).toBe('USER');
-        expect(access.attrs.get('max-age')).toBe('3600');
+        expect(access.attrs.get('max-age')).toBe('3590');
       } finally {
         USERS.set('waiting', waiting);
       }

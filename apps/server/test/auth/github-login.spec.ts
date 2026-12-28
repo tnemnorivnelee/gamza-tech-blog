@@ -349,7 +349,7 @@ describe('GitHub 로그인', () => {
 
       const access = res.setCookies.find((c) => c.name === 'authorization');
       const refresh = res.setCookies.find((c) => c.name === 'refreshToken');
-      expectMaxAge(access, 3600);
+      expectMaxAge(access, 3590);
       expect(access?.attrs.get('domain')).toBe('.gamza.xyz');
       expect(access?.attrs.get('path')).toBe('/');
       expect(access?.attrs.get('samesite')).toBe('Lax');
