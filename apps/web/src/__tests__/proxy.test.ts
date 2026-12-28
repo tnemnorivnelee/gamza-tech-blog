@@ -3,25 +3,6 @@ import { buildForwardedRequestHeaders, proxy } from "@/proxy";
 
 // --- 헬퍼 ---
 
-/** 특정 exp를 가진 테스트용 JWT 생성 (서명은 가짜) */
-function makeJwt(exp: number): string {
-  const toBase64url = (obj: object) =>
-    btoa(JSON.stringify(obj)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const header = toBase64url({ alg: "HS256", typ: "JWT" });
-  const payload = toBase64url({ sub: "1", exp });
-  return `${header}.${payload}.fake_sig`;
-}
-
-/** 만료 임박 토큰 (now + 30초, 버퍼 60초 이내) */
-function nearExpiryToken() {
-  return makeJwt(Math.floor(Date.now() / 1000) + 30);
-}
-
-/** 충분히 유효한 토큰 (now + 10분) */
-function validToken() {
-  return makeJwt(Math.floor(Date.now() / 1000) + 600);
-}
-
 function makeRequest(
   path: string,
   options: { ua?: string; token?: string; refreshToken?: string } = {}
@@ -80,135 +61,83 @@ describe("proxy", () => {
     });
   });
 
-  // ── JWT exp 디코딩 ──────────────────────────────────────────
-
-  describe("JWT exp 디코딩 (decodeJwtExp 간접 검증)", () => {
-    it("base64url 패딩 없는 토큰도 정상 디코딩해야 함", async () => {
-      // 패딩이 없는 base64url payload를 직접 조합
-      // sub 길이에 따라 패딩 필요 여부가 달라지므로 다양한 exp 값 검증
-      const exp = Math.floor(Date.now() / 1000) + 600;
-      const token = makeJwt(exp);
-      // 토큰이 유효하면 재발급 시도를 하지 않음 (fetch 호출 없음)
-      const req = makeRequest("/", { token });
-      await proxy(req);
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it("만료 임박 토큰은 재발급을 시도해야 함", async () => {
-      const req = makeRequest("/", { token: nearExpiryToken(), refreshToken: "refresh-token" });
-      await proxy(req);
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/auth/reissue"),
-        expect.objectContaining({ method: "POST" })
-      );
-    });
-
-    it("JWT 형식이 아닌 토큰은 재발급 시도 없이 통과해야 함", async () => {
-      const req = makeRequest("/", { token: "not-a-jwt" });
-      await proxy(req);
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it("JWT 형식이 아닌 access token이어도 refreshToken이 있으면 재발급을 시도해야 함", async () => {
-      const req = makeRequest("/", { token: "not-a-jwt", refreshToken: "refresh-token" });
-      await proxy(req);
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/auth/reissue"),
-        expect.objectContaining({ method: "POST" })
-      );
-    });
-  });
-
   // ── 토큰 재발급 흐름 ────────────────────────────────────────
 
   describe("토큰 재발급", () => {
-    it("authorization 쿠키가 없어도 refreshToken 쿠키가 있으면 재발급을 시도해야 함", async () => {
-      const req = makeRequest("/", { refreshToken: "refresh-token" });
-      await proxy(req);
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/auth/reissue"),
-        expect.objectContaining({ method: "POST" })
-      );
-    });
-
-    it("토큰이 없으면 재발급 시도 없이 통과해야 함", async () => {
-      const req = makeRequest("/");
-      await proxy(req);
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it("토큰이 충분히 유효하면 재발급 시도 없이 통과해야 함", async () => {
-      const req = makeRequest("/", { token: validToken() });
-      await proxy(req);
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
-    it("재발급 성공 시 Set-Cookie 헤더를 응답에 포함해야 함", async () => {
-      const setCookieValue = "authorization=new_token; HttpOnly; Path=/";
-      // new Response()는 내부적으로 Headers를 복사하므로 getSetCookie가 소실됨
-      // → fetch 반환값을 raw 객체로 직접 모킹하여 getSetCookie를 보존
+    const reissued = [
+      "authorization=new_token; Max-Age=3600; Path=/; HttpOnly",
+      "refreshToken=new_refresh; Max-Age=2592000; Path=/; HttpOnly",
+    ];
+    const expired = [
+      "authorization=; Max-Age=0; Domain=.example.com; Path=/; HttpOnly",
+      "refreshToken=; Max-Age=0; Domain=.example.com; Path=/; HttpOnly",
+    ];
+    // new Response()는 Set-Cookie를 버릴 수 있어 필요한 부분만 가진 객체로 모킹한다.
+    const mockReissue = (status: number, setCookies: string[]) =>
       jest.spyOn(global, "fetch").mockResolvedValue({
-        ok: true,
-        headers: { getSetCookie: () => [setCookieValue] },
+        ok: status < 400,
+        status,
+        headers: { getSetCookie: () => setCookies },
       } as unknown as Response);
 
-      const req = makeRequest("/", { token: nearExpiryToken(), refreshToken: "refresh-token" });
-      const res = await proxy(req);
+    it("액세스 쿠키가 없고 리프레시 쿠키가 있으면 쿠키를 실어 재발급을 요청해야 함", async () => {
+      mockReissue(200, reissued);
+      await proxy(makeRequest("/", { refreshToken: "refresh-token" }));
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledWith("https://api.example.com/api/auth/reissue", {
+        method: "POST",
+        headers: { cookie: "refreshToken=refresh-token" },
+      });
+    });
+
+    it.each([
+      ["두 쿠키가 모두 없으면", {}],
+      ["액세스 쿠키만 있으면", { token: "access" }],
+      ["두 쿠키가 모두 있으면", { token: "access", refreshToken: "refresh-token" }],
+    ])("%s 재발급하지 않아야 함", async (_, cookies) => {
+      await proxy(makeRequest("/", cookies));
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("성공하면 새 쿠키 두 개를 응답과 현재 요청에 담고 캐시를 막아야 함", async () => {
+      mockReissue(200, reissued);
+      const res = await proxy(makeRequest("/", { refreshToken: "refresh-token" }));
 
       expect(res.headers.get("set-cookie")).toContain("authorization=new_token");
-    });
-
-    it("재발급 성공 시 Cache-Control: private, no-store를 설정해야 함", async () => {
-      jest.spyOn(global, "fetch").mockResolvedValue({
-        ok: true,
-        headers: { getSetCookie: () => ["authorization=new_token; HttpOnly; Path=/"] },
-      } as unknown as Response);
-
-      const req = makeRequest("/", { token: nearExpiryToken(), refreshToken: "refresh-token" });
-      const res = await proxy(req);
-
+      expect(res.headers.get("set-cookie")).toContain("refreshToken=new_refresh");
+      expect(res.headers.get("x-middleware-request-cookie")).toBe(
+        "refreshToken=new_refresh; authorization=new_token"
+      );
       expect(res.headers.get("cache-control")).toContain("no-store");
       expect(res.headers.get("cache-control")).not.toContain("public");
     });
 
-    it("재발급 API가 실패해도 요청은 그대로 통과해야 함", async () => {
-      jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
+    it("로그인이 끝났으면(403) 요청은 통과시키고 두 쿠키를 지워야 함", async () => {
+      mockReissue(403, expired);
+      const res = await proxy(makeRequest("/", { refreshToken: "refresh-token" }));
 
-      const req = makeRequest("/", { token: nearExpiryToken(), refreshToken: "refresh-token" });
-      const res = await proxy(req);
-
-      expect(res.status).not.toBe(401);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("set-cookie")).toContain("refreshToken=; Max-Age=0");
+      expect(res.headers.get("x-middleware-override-headers")?.split(",")).not.toContain("cookie");
     });
 
-    it("재발급 API 네트워크 오류 시 요청은 그대로 통과해야 함", async () => {
+    it("백엔드 장애(5xx, 네트워크 오류)면 쿠키를 건드리지 않고 통과시켜야 함", async () => {
+      mockReissue(500, []);
+      const serverError = await proxy(makeRequest("/", { refreshToken: "refresh-token" }));
       jest.spyOn(global, "fetch").mockRejectedValue(new Error("network error"));
+      const networkError = await proxy(makeRequest("/", { refreshToken: "refresh-token" }));
 
-      const req = makeRequest("/", { token: nearExpiryToken(), refreshToken: "refresh-token" });
-      // 예외 없이 정상 처리되어야 함
-      await expect(proxy(req)).resolves.toBeDefined();
-    });
-
-    it("재발급 요청에 현재 쿠키와 Authorization 헤더를 포함해야 함", async () => {
-      const token = nearExpiryToken();
-      jest.spyOn(global, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
-
-      const req = makeRequest("/", { token, refreshToken: "refresh-token" });
-      await proxy(req);
-
-      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
-      expect((init.headers as Record<string, string>)["authorization"]).toBe(`Bearer ${token}`);
-      expect((init.headers as Record<string, string>)["cookie"]).toContain(
-        `authorization=${token}`
-      );
-      expect((init.headers as Record<string, string>)["cookie"]).toContain(
-        "refreshToken=refresh-token"
-      );
+      for (const res of [serverError, networkError]) {
+        expect(res.status).toBe(200);
+        expect(res.headers.get("set-cookie")).toBeNull();
+      }
     });
   });
 
   describe("same-request auth propagation", () => {
     it("재발급된 authorization 쿠키를 같은 요청의 forwarded header에도 반영해야 함", () => {
-      const oldToken = nearExpiryToken();
+      const oldToken = "old_token";
       const req = makeRequest("/", { token: oldToken, refreshToken: "refresh-token" });
 
       const headers = buildForwardedRequestHeaders(req, [
@@ -221,7 +150,7 @@ describe("proxy", () => {
     });
 
     it("기존 Authorization 헤더가 있으면 재발급 후에도 유지해야 함", () => {
-      const oldToken = nearExpiryToken();
+      const oldToken = "old_token";
       const req = new NextRequest("http://localhost/", {
         headers: {
           "user-agent": "Mozilla/5.0",
@@ -266,7 +195,7 @@ describe("proxy", () => {
     });
 
     it("authorization 쿠키가 있는 공개 페이지도 middleware 단계에서 캐시 헤더를 강제하지 않아야 함", async () => {
-      const req = makeRequest("/", { token: validToken(), refreshToken: "refresh-token" });
+      const req = makeRequest("/", { token: "access", refreshToken: "refresh-token" });
       const res = await proxy(req);
 
       expect(res.headers.get("cache-control")).toBeNull();

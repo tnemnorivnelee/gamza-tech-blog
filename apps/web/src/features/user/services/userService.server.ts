@@ -9,6 +9,7 @@ import type {
   UserProfileResponse,
   UserPublicProfileResponse,
 } from "@/generated/api";
+import { relaySetCookies } from "@/lib/relaySetCookies";
 import { createBackendApiClient } from "@/lib/serverApiClient";
 import { unwrapData } from "@/lib/unwrapData";
 
@@ -32,14 +33,17 @@ export const createUserServiceServer = () => {
     },
 
     async updateProfileInSignup(profileData: UserProfileRequest): Promise<UserProfileResponse> {
-      const response = await api.completeProfile({
+      const response = await api.completeProfileRaw({
         userProfileRequest: profileData,
       });
-      return unwrapData(response);
+      // role이 바뀌어 백엔드가 액세스 쿠키를 만료시킨다. 다음 요청에서 proxy가 새 role로 재발급받는다.
+      await relaySetCookies(response.raw.headers);
+      return unwrapData(await response.value());
     },
 
     async withdrawAccount(): Promise<void> {
-      await api.withdraw();
+      const response = await api.withdrawRaw();
+      await relaySetCookies(response.raw.headers);
     },
 
     async getActivityCounts(options?: RequestInit): Promise<UserActivityResponse> {
