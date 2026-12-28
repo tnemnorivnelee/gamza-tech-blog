@@ -70,7 +70,7 @@ export class AuthController {
     @CurrentUser() user: AccessClaims,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.auth.logout(user.sid);
+    await this.auth.logout(user);
     expireAuthCookies(res, this.config.get('COOKIE_DOMAIN', { infer: true }));
     return ResponseDto.of('로그아웃되었습니다.');
   }

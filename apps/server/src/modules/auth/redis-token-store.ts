@@ -8,13 +8,15 @@ import {
   TokenStore,
 } from './token-store.js';
 
-const LOGIN_PREFIX = 'login:'; // login:<sid> → 지금 유효한 리프레시 토큰 번호
+// login:<githubId>:<sid> → 지금 유효한 리프레시 토큰 번호. 사용자가 앞에 있어야 탈퇴할 때 그 사용자의 것만 골라 지울 수 있다.
+// githubId는 g_<GitHub 회원 번호>다. 이름이나 이메일은 키에 넣지 않는다.
+const loginKey = (githubId: string, sid: string) => `login:${githubId}:${sid}`;
 const ROTATED_PREFIX = 'rotated:'; // rotated:<옛 번호> → 그때 내준 토큰(JSON)
 
 // Lua는 Redis 안에서 도는 작은 스크립트다. 스크립트 하나가 명령 하나로 처리되어 중간에 다른 요청이 끼어들 수 없다.
 // "지금 유효한 토큰인가?"와 "교체"를 따로 보내면 동시에 온 두 요청이 모두 교체에 성공할 수 있다.
 // KEEPTTL은 값만 바꾸고 남은 만료를 그대로 둔다. 그래서 마감이 로그인한 날부터 센 그대로다.
-// KEYS[1]=login:<sid>, KEYS[2]=rotated:<낸 번호>, ARGV=[낸 번호, 새 번호, 새 토큰(JSON), 유예 시간(초)]
+// KEYS[1]=login:<githubId>:<sid>, KEYS[2]=rotated:<낸 번호>, ARGV=[낸 번호, 새 번호, 새 토큰(JSON), 유예 시간(초)]
 const ROTATE_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
 if not current then
@@ -42,11 +44,12 @@ export class RedisTokenStore extends TokenStore {
   }
 
   async startLogin(
+    githubId: string,
     sid: string,
     refreshJti: string,
     ttlSeconds: number,
   ): Promise<void> {
-    await this.redis.set(LOGIN_PREFIX + sid, refreshJti, 'EX', ttlSeconds);
+    await this.redis.set(loginKey(githubId, sid), refreshJti, 'EX', ttlSeconds);
   }
 
   async rotate(request: RotateRequest): Promise<RotateResult> {
@@ -54,7 +57,7 @@ export class RedisTokenStore extends TokenStore {
     const reply = (await this.redis.eval(
       ROTATE_SCRIPT,
       2, // KEYS의 개수. 이 뒤의 두 값이 KEYS, 나머지가 ARGV다.
-      LOGIN_PREFIX + request.sid,
+      loginKey(request.githubId, request.sid),
       ROTATED_PREFIX + request.usedJti,
       request.usedJti,
       request.nextJti,
@@ -65,7 +68,24 @@ export class RedisTokenStore extends TokenStore {
     return JSON.parse(reply) as IssuedTokens;
   }
 
-  async endLogin(sid: string): Promise<void> {
-    await this.redis.del(LOGIN_PREFIX + sid);
+  async endLogin(githubId: string, sid: string): Promise<void> {
+    await this.redis.del(loginKey(githubId, sid));
+  }
+
+  // Redis는 이름으로만 찾을 수 있어서 키 이름을 조금씩 훑어(SCAN) 이 사용자의 것을 지운다. ReadCache.evictAll과 같은 방식이다.
+  // shortcut: 다른 키까지 모두 훑는다. 탈퇴는 드물어 괜찮고, 키가 수십만 개로 늘면 사용자별 목록을 따로 둔다.
+  async endAllLogins(githubId: string): Promise<void> {
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.redis.scan(
+        cursor,
+        'MATCH',
+        loginKey(githubId, '*'),
+        'COUNT',
+        100,
+      );
+      if (keys.length > 0) await this.redis.del(...keys);
+      cursor = next;
+    } while (cursor !== '0');
   }
 }

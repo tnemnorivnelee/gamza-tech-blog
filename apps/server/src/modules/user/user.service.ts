@@ -6,6 +6,7 @@ import type { PageRequest } from '../../common/pageable.js';
 import { ReadCache } from '../../common/read-cache.js';
 import { isJavaBlank } from '../../common/spring-compat.js';
 import { ImageStorage } from '../../infra/storage/image-storage.js';
+import { TokenStore } from '../auth/token-store.js';
 import { PostService } from '../post/post.service.js';
 import type { PendingUserResponse } from './dto/pending-user-response.dto.js';
 import type { UserActivityResponse } from './dto/user-activity-response.dto.js';
@@ -39,6 +40,7 @@ export class UserService {
     private readonly posts: PostService,
     private readonly cache: ReadCache,
     private readonly storage: ImageStorage,
+    private readonly tokenStore: TokenStore,
   ) {}
 
   // 키는 옛 코드처럼 githubId다. 옛 코드는 예외(404)를 저장하지 않았고 여기도 같다.
@@ -110,9 +112,12 @@ export class UserService {
   // 프로필 이미지 주소가 비었으면 400 U008인데, 글 이미지 파일을 지운 **뒤**의 검사라 그때는 글 이미지 파일이 이미 사라져 있다(옛 순서).
   // 파일을 지운 뒤 DB가 실패하면(자기소개가 있어 외래키에 걸리는 경우, 개선 후보 56번) 파일은 되돌리지 않는다(옛 코드도 같다).
   // 캐시는 지우지 않는다(옛 메서드에 @CacheEvict가 없다. 개선 후보 57번).
+  // 옛 순서에 없던 것: 되돌릴 수 없는 파일과 DB보다 먼저 모든 기기의 로그인을 끝낸다. githubId는 재가입해도 같아서,
+  // 남겨 두면 옛 리프레시 토큰이 새 계정에 통한다. Redis가 실패하면 탈퇴도 멈추므로 기록만 남는 일이 없다.
   async withdraw(githubId: string): Promise<void> {
     const target = await this.writes.findForWithdraw(githubId);
     if (target === null) throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+    await this.tokenStore.endAllLogins(githubId);
     for (const url of target.postImageUrls)
       await this.deleteFileOrWarn(url, '포스트 이미지 S3 삭제 실패(무시)');
     if (target.profileImageUrl !== null) {

@@ -5,7 +5,7 @@ import { BusinessException } from '../../common/error/business.exception.js';
 import { ErrorCode } from '../../common/error/error-code.js';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { type User, UserRepository } from '../user/user.repository.js';
-import { JwtTokenService } from './jwt-token.service.js';
+import { type AccessClaims, JwtTokenService } from './jwt-token.service.js';
 import { type IssuedTokens, TokenStore } from './token-store.js';
 
 @Injectable()
@@ -29,7 +29,7 @@ export class AuthService {
     const sid = randomUUID();
     const jti = randomUUID();
     const exp = Math.floor(Date.now() / 1000) + ttl;
-    await this.tokenStore.startLogin(sid, jti, ttl);
+    await this.tokenStore.startLogin(githubId, sid, jti, ttl);
     return {
       accessToken: this.jwt.createAccessToken({ githubId, role, sid }),
       refreshToken: this.jwt.createRefreshToken({ githubId, sid, jti, exp }),
@@ -46,12 +46,13 @@ export class AuthService {
     // role은 여기서만 DB에서 읽는다. 탈퇴한 사용자는 더 받을 수 없다.
     const user = await this.users.findByGithubId(githubId);
     if (user === undefined) {
-      await this.tokenStore.endLogin(sid);
+      await this.tokenStore.endLogin(githubId, sid);
       throw new BusinessException(ErrorCode.JWT_NOT_FOUND);
     }
 
     const nextJti = randomUUID();
     const result = await this.tokenStore.rotate({
+      githubId,
       sid,
       usedJti: jti,
       nextJti,
@@ -79,7 +80,7 @@ export class AuthService {
   }
 
   // 이 기기의 로그인만 끝낸다. 이미 나간 액세스 토큰은 만료될 때까지 통한다(backend-plan.md 6절).
-  async logout(sid: string): Promise<void> {
-    await this.tokenStore.endLogin(sid);
+  async logout({ githubId, sid }: AccessClaims): Promise<void> {
+    await this.tokenStore.endLogin(githubId, sid);
   }
 }

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { ErrorCode } from '../../common/error/error-code.js';
 import { InMemoryImageStorage } from '../../infra/storage/in-memory-image-storage.js';
 import { createReadCache } from '../../../test/support/fake-redis.js';
+import type { TokenStore } from '../auth/token-store.js';
 import type { PostService } from '../post/post.service.js';
 import type {
   PublicProfile,
@@ -70,6 +71,7 @@ function setup() {
     withdraw: vi.fn().mockResolvedValue(undefined),
   };
   const storage = new InMemoryImageStorage();
+  const tokenStore = { endAllLogins: vi.fn().mockResolvedValue(undefined) };
   const logWarn = vi
     .spyOn(Logger.prototype, 'warn')
     .mockImplementation(() => {});
@@ -87,12 +89,14 @@ function setup() {
     redis,
     storage,
     logWarn,
+    tokenStore,
     service: new UserService(
       repo as unknown as UserQueryRepository,
       writes as unknown as UserWriteRepository,
       posts as unknown as PostService,
       cache,
       storage,
+      tokenStore as unknown as TokenStore,
     ),
   };
 }
@@ -489,6 +493,26 @@ describe('UserService', () => {
         expect(filesWhenDbDeleted).toBe(0);
         expect(writes.withdraw).toHaveBeenCalledWith(7n);
         expect(redis.values.size).toBe(3);
+      });
+
+      it('모든 기기의 로그인을 먼저 끝낸다. 실패하면 파일도 DB도 지우지 않는다', async () => {
+        const { service, writes, storage, tokenStore } = setup();
+        writes.findForWithdraw.mockResolvedValue({
+          userId: 7n,
+          postImageUrls: [await put(storage, 'post-images/59')],
+          profileImageUrl: null,
+        });
+        tokenStore.endAllLogins.mockRejectedValueOnce(
+          new Error('Command timed out'),
+        );
+
+        await expect(service.withdraw('octo')).rejects.toThrow(
+          'Command timed out',
+        );
+
+        expect(tokenStore.endAllLogins).toHaveBeenCalledWith('octo');
+        expect(storage.files.size).toBe(1);
+        expect(writes.withdraw).not.toHaveBeenCalled();
       });
 
       it('사용자가 없으면 404 U001이고 저장소도 DB도 부르지 않는다', async () => {

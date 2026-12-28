@@ -10,7 +10,6 @@ import { JwtModule } from '@nestjs/jwt';
 import session from 'express-session';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { GithubModule } from '../../infra/github/github.module.js';
-import { RedisModule } from '../../infra/redis/redis.module.js';
 import { GithubTokenModule } from '../github-token/github-token.module.js';
 import { ProfileImageModule } from '../profile-image/profile-image.module.js';
 import { UserModule } from '../user/user.module.js';
@@ -20,8 +19,7 @@ import { AuthService } from './auth.service.js';
 import { GithubLoginController } from './github-login.controller.js';
 import { GithubLoginService } from './github-login.service.js';
 import { JwtTokenService } from './jwt-token.service.js';
-import { RedisTokenStore } from './redis-token-store.js';
-import { TokenStore } from './token-store.js';
+import { TokenStoreModule } from './token-store.module.js';
 
 // 모듈은 관련 부품(provider)을 묶는다. providers에 적으면 Nest가 만들어 관리하고,
 // exports에 적은 것만 다른 모듈이 쓸 수 있다.
@@ -29,8 +27,8 @@ import { TokenStore } from './token-store.js';
   imports: [
     // 로그인과 재발급이 UserRepository를 쓴다. 다른 모듈의 부품은 그 모듈을 imports에 적어야 주입받을 수 있다.
     UserModule,
-    // RedisTokenStore가 쓰는 Redis 연결(Redis 클래스)을 내주는 모듈.
-    RedisModule,
+    // 로그인 저장소(TokenStore).
+    TokenStoreModule,
     // 로그인이 GitHub 토큰을 저장하는 곳(GithubTokenStore).
     GithubTokenModule,
     // 로그인 흐름이 GitHub에 보내는 요청(GithubClient). 시험은 가짜를 끼운다.
@@ -59,8 +57,6 @@ import { TokenStore } from './token-store.js';
     AuthService,
     GithubLoginService,
     JwtTokenService,
-    // "TokenStore를 달라는 곳에는 RedisTokenStore를 만들어 넣어 준다"는 뜻이다. 시험은 overrideProvider로 InMemoryTokenStore(가짜)를 끼운다.
-    { provide: TokenStore, useClass: RedisTokenStore },
     // APP_GUARD라는 이름표로 등록하면 이 가드가 모든 요청에 적용된다(예외 필터의 APP_FILTER와 같은 방식).
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

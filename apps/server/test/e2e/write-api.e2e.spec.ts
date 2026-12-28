@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
 import { AppModule } from '../../src/app.module.js';
+import { ErrorCode } from '../../src/common/error/error-code.js';
 import {
   GithubClient,
   GithubHttpError,
@@ -11,6 +12,7 @@ import { type Prisma } from '../../src/infra/prisma/generated/client.js';
 import { PrismaService } from '../../src/infra/prisma/prisma.service.js';
 import { ImageStorage } from '../../src/infra/storage/image-storage.js';
 import { InMemoryImageStorage } from '../../src/infra/storage/in-memory-image-storage.js';
+import { AuthService } from '../../src/modules/auth/auth.service.js';
 import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
 import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
@@ -115,6 +117,7 @@ describe.skipIf(!reachable)(
     let baseUrl: string;
     let prisma: PrismaService;
     let jwt: JwtTokenService;
+    let auth: AuthService;
     let realBefore: Awaited<ReturnType<typeof realRowCounts>> | undefined;
 
     let uid: string;
@@ -144,6 +147,7 @@ describe.skipIf(!reachable)(
       baseUrl = await app.getUrl();
       prisma = moduleRef.get(PrismaService);
       jwt = moduleRef.get(JwtTokenService);
+      auth = moduleRef.get(AuthService);
       realBefore = await realRowCounts();
     });
 
@@ -753,6 +757,11 @@ describe.skipIf(!reachable)(
       });
       expect(storage.files.size).toBe(2); // 글 이미지 하나, 프로필 이미지 하나
 
+      // 탈퇴하는 기기가 아닌 다른 기기의 로그인
+      const phone = await auth.startLogin({
+        githubId: mate.githubId,
+        role: 'USER',
+      });
       const withdrawn = await call('DELETE', '/api/v1/users/me/withdraw', mate);
       expect(withdrawn).toMatchObject({
         status: 200,
@@ -781,6 +790,20 @@ describe.skipIf(!reachable)(
       expect(
         await prisma.user.count({ where: { userId: author.userId } }),
       ).toBe(1);
+      // 같은 GitHub 계정으로 재가입해도 다른 기기에 남은 옛 토큰으로 새 계정에 들어갈 수 없다.
+      await prisma.user.create({
+        data: {
+          githubId: mate.githubId,
+          name: '재가입',
+          nickname: mate.nickname,
+          role: 'PRE_REGISTER',
+          ...row,
+        },
+      });
+      await expect(auth.reissue(phone.refreshToken)).rejects.toMatchObject({
+        errorCode: ErrorCode.JWT_NOT_FOUND,
+      });
+      await prisma.user.delete({ where: { githubId: mate.githubId } });
       // 만료되지 않은 토큰은 가드를 지나지만, 사용자가 없어서 읽기도 쓰기도 되지 않는다.
       expect(
         await call('GET', '/api/v1/users/me/get/profile', mate),
