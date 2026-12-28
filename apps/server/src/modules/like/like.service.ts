@@ -48,6 +48,8 @@ export class LikeService {
       throw new BusinessException(ErrorCode.POST_NOT_FOUND);
     if (result === 'ALREADY_LIKED')
       throw new BusinessException(ErrorCode.ALREADY_LIKED);
+    if (result === 'USER_NOT_FOUND')
+      throw new BusinessException(ErrorCode.USER_NOT_FOUND);
     await this.evictAfterWrite(postId);
   }
 

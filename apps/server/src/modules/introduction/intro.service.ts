@@ -46,6 +46,8 @@ export class IntroService {
     const result = await this.intros.createIntro(githubId, content);
     if (result.status === 'ALREADY_EXISTS')
       throw new BusinessException(ErrorCode.INTRO_ALREADY_EXISTS);
+    if (result.status === 'USER_NOT_FOUND')
+      throw new BusinessException(ErrorCode.USER_NOT_FOUND);
     await this.cache.evictAll('introsList');
     return toIntroResponse(result.intro);
   }

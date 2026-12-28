@@ -27,6 +27,7 @@ export type CreateCommentResult =
   | { readonly status: 'POST_NOT_FOUND' }
   | { readonly status: 'PARENT_NOT_FOUND' }
   | { readonly status: 'PARENT_OF_OTHER_POST' }
+  | { readonly status: 'USER_NOT_FOUND' }
   | { readonly status: 'CREATED'; readonly comment: CommentRow };
 
 export type DeleteCommentResult =
@@ -122,6 +123,9 @@ export class CommentRepository {
       if (parent === null) return { status: 'PARENT_NOT_FOUND' };
       if (parent.postId !== postId) return { status: 'PARENT_OF_OTHER_POST' };
     }
+    // 가드는 토큰만 보므로 탈퇴한 사용자의 남은 토큰이 여기까지 온다.
+    if ((await this.prisma.user.count({ where: { githubId } })) === 0)
+      return { status: 'USER_NOT_FOUND' };
     // created_at·updated_at은 DB 기본값이 없어서 코드가 채운다(옛 BaseTime의 @CreatedDate·@LastModifiedDate).
     const now = kstWallClockNow();
     const row = await this.prisma.comment.create({

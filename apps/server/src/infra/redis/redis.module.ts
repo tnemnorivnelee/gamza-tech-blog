@@ -18,6 +18,11 @@ import type { EnvironmentVariables } from '../../config/env.validation.js';
           password: config.get('REDIS_PASSWORD', { infer: true }),
           // 첫 명령을 보낼 때 연결한다. 모듈을 만들기만 하는 시험이 Redis 없이도 끝나고, 연결이 열려 남지 않는다.
           lazyConnect: true,
+          // 기본값은 제한이 없어서 Redis가 멈추면 요청도 같이 멈춘다. 1초 안에 답이 없으면 오류로 끝낸다(500).
+          // 프론트의 재발급 제한(proxy.ts, 3초)보다 짧아야 프론트가 포기하기 전에 답을 준다.
+          commandTimeout: 1000,
+          // 끊긴 동안 쌓인 명령을 버리는 기준이다. 기본값(20번)이면 이미 포기한 요청의 토큰 교체가 복구 뒤에 뒤늦게 실행될 수 있다.
+          maxRetriesPerRequest: 1,
         }),
     },
   ],

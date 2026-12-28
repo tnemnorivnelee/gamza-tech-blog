@@ -785,12 +785,16 @@ describe.skipIf(!reachable)(
       expect(
         await call('GET', '/api/v1/users/me/get/profile', mate),
       ).toMatchObject({ status: 404, body: { code: 'U001' } });
-      const written = await call(
-        'POST',
-        `/api/v1/likes/${others.postId}`,
-        mate,
-      );
-      expect(written.status).toBeGreaterThanOrEqual(400);
+      for (const [path, body] of [
+        [`/api/v1/likes/${others.postId}`],
+        [`/api/v1/comment/${others.postId}/comments`, { content: '탈퇴 뒤' }],
+        ['/api/v1/intros', { content: `e2e 소개 ${uid}` }],
+      ] as const) {
+        expect(await call('POST', path, mate, body), path).toMatchObject({
+          status: 404,
+          body: { code: 'U001' },
+        });
+      }
     });
 
     it('자기소개를 쓴 사람의 탈퇴는 옛 서버처럼 실패하고 아무것도 지워지지 않는다', async () => {

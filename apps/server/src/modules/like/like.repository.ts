@@ -25,7 +25,8 @@ export interface LikePage {
 }
 
 // 좋아요 추가·취소의 결과다. 서비스가 이것을 보고 어떤 오류를 던질지 정한다(옛 PostValidator와 LikeValidator의 검사 순서와 같다).
-export type AddLikeResult = 'ADDED' | 'POST_NOT_FOUND' | 'ALREADY_LIKED';
+export type AddLikeResult =
+  'ADDED' | 'POST_NOT_FOUND' | 'ALREADY_LIKED' | 'USER_NOT_FOUND';
 export type RemoveLikeResult = 'REMOVED' | 'POST_NOT_FOUND' | 'LIKE_NOT_FOUND';
 
 // 좋아요의 MySQL 구현이다(옛 LikeQueryAdapter, LikeJpaRepository의 existsByUserAndPost·findByUserAndPost·deleteByUserAndPost, saveLike). Prisma는 이런 *.repository.ts에서만 import한다.
@@ -108,6 +109,9 @@ export class LikeRepository {
     const existing = await this.countMyLike(githubId, postId);
     if (existing === null) return 'POST_NOT_FOUND';
     if (existing === 1) return 'ALREADY_LIKED';
+    // 가드는 토큰만 보므로 탈퇴한 사용자의 남은 토큰이 여기까지 온다.
+    if ((await this.prisma.user.count({ where: { githubId } })) === 0)
+      return 'USER_NOT_FOUND';
     const now = kstWallClockNow();
     // created_at·updated_at은 DB 기본값이 없어서 코드가 채운다(옛 BaseTime의 @CreatedDate·@LastModifiedDate).
     await this.prisma.like.create({
