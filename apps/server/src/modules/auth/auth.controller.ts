@@ -8,11 +8,7 @@ import { OkOf, OkString } from '../../common/swagger/api-decorators.js';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { BusinessException } from '../../common/error/business.exception.js';
 import { Public, Roles } from './access.decorator.js';
-import {
-  expireAuthCookies,
-  setAccessTokenCookie,
-  setRefreshTokenCookie,
-} from './auth-cookie.js';
+import { expireAuthCookies, setAuthCookies } from './auth-cookie.js';
 import { AuthService } from './auth.service.js';
 import { resolveRefreshToken } from './cookie-header.js';
 import { CurrentUser } from './current-user.decorator.js';
@@ -59,20 +55,10 @@ export class AuthController {
       if (error instanceof BusinessException) expireAuthCookies(res, domain);
       throw error;
     }
-    const { accessToken } = tokens;
-    setAccessTokenCookie(
-      res,
-      accessToken,
-      this.jwt.remainingSeconds(accessToken),
-      domain,
-    );
-    setRefreshTokenCookie(
-      res,
-      tokens.refreshToken,
-      this.jwt.remainingSeconds(tokens.refreshToken),
-      domain,
-    );
-    return ResponseDto.of('토큰 재발급 성공', { authorization: accessToken });
+    setAuthCookies(res, this.jwt, tokens, domain);
+    return ResponseDto.of('토큰 재발급 성공', {
+      authorization: tokens.accessToken,
+    });
   }
 
   // 가입 중이거나 승인을 기다리는 사용자도 로그아웃할 수 있다. 가드가 request.user를 붙여 두고, @CurrentUser()가 꺼낸다.

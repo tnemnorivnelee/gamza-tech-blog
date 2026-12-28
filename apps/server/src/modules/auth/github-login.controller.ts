@@ -5,7 +5,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { Public } from './access.decorator.js';
-import { setAccessTokenCookie, setRefreshTokenCookie } from './auth-cookie.js';
+import { setAuthCookies } from './auth-cookie.js';
 import { GithubLoginService } from './github-login.service.js';
 import { JwtTokenService } from './jwt-token.service.js';
 
@@ -82,20 +82,9 @@ export class GithubLoginController {
         throw new Error('state가 맞지 않습니다');
       }
 
-      const { accessToken, refreshToken } = await this.githubLogin.login(code);
+      const tokens = await this.githubLogin.login(code);
       const domain = this.config.get('COOKIE_DOMAIN', { infer: true });
-      setAccessTokenCookie(
-        res,
-        accessToken,
-        this.jwt.remainingSeconds(accessToken),
-        domain,
-      );
-      setRefreshTokenCookie(
-        res,
-        refreshToken,
-        this.jwt.remainingSeconds(refreshToken),
-        domain,
-      );
+      setAuthCookies(res, this.jwt, tokens, domain);
       res.redirect(this.githubLogin.redirectUrl(query.location));
     } catch (error) {
       // 원인은 로그에만 남긴다. code, state, 토큰은 오류 메시지에 들어 있지 않다.

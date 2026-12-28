@@ -1,4 +1,6 @@
 import type { CookieOptions, Response } from 'express';
+import type { JwtTokenService } from './jwt-token.service.js';
+import type { IssuedTokens } from './token-store.js';
 
 // 옛 CookieUtils와 같은 속성이다. 쿠키 속성은 만들 때와 지울 때가 같아야 브라우저가 같은 쿠키로 보고 지운다.
 // Secure는 항상 켠다(로컬 http://localhost에서도 옛 동작 그대로). domain이 undefined이면 Domain 속성이 빠진다.
@@ -23,29 +25,21 @@ const refreshCookieOptions = (domain?: string): CookieOptions => ({
   sameSite: 'none',
 });
 
+// 로그인과 재발급이 같이 쓴다. 두 쿠키의 수명은 담긴 토큰의 남은 수명이다.
 // res.cookie는 Set-Cookie 헤더를 붙인다. Express의 maxAge는 밀리초이고 헤더에는 초(Max-Age)로 나간다.
-export function setAccessTokenCookie(
+export function setAuthCookies(
   res: Response,
-  token: string,
-  ttlSeconds: number,
+  jwt: JwtTokenService,
+  { accessToken, refreshToken }: IssuedTokens,
   domain?: string,
 ): void {
-  res.cookie(ACCESS_COOKIE, token, {
+  res.cookie(ACCESS_COOKIE, accessToken, {
     ...accessCookieOptions(domain),
-    maxAge: ttlSeconds * 1000,
+    maxAge: jwt.remainingSeconds(accessToken) * 1000,
   });
-}
-
-// 속성은 만료시킬 때와 같다.
-export function setRefreshTokenCookie(
-  res: Response,
-  token: string,
-  ttlSeconds: number,
-  domain?: string,
-): void {
-  res.cookie(REFRESH_COOKIE, token, {
+  res.cookie(REFRESH_COOKIE, refreshToken, {
     ...refreshCookieOptions(domain),
-    maxAge: ttlSeconds * 1000,
+    maxAge: jwt.remainingSeconds(refreshToken) * 1000,
   });
 }
 
