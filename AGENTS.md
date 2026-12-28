@@ -42,7 +42,7 @@ Before writing code, walk this ladder. Stop at the first answer that works.
 ```
 apps/server/          NestJS backend; rules in apps/server/AGENTS.md
 apps/web/             Next.js frontend; rules in apps/web/AGENTS.md
-docs/                 backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, improvement-candidates.md,
+docs/                 backend-plan.md, infra-notes.md, infra-plan.md, m2-auth-plan.md, auth-token-decisions.md, improvement-candidates.md,
                       porting-principle.md (Phase 1 porting rules, kept as a record only; not a current rule)
 ```
 

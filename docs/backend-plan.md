@@ -151,7 +151,7 @@ apps/server/src/      (모노레포 루트는 yarn 워크스페이스 "apps/*")
 
 [확정] JWT(HS256), 쿠키 `authorization`과 `refreshToken`(둘 다 HttpOnly), `exp` 클레임 필수, `/api/auth/reissue`는 Set-Cookie 배열 응답, 저장소는 Redis, 쿠키 도메인은 `.gamza.xyz`(환경변수).
 
-**② 토큰 갱신·로그아웃** [확정 2026-12-28, #139. 옛 방식의 기록은 `m2-auth-plan.md` 3절]
+**② 토큰 갱신·로그아웃** [확정 2026-12-28, #139. 옛 방식의 기록은 `m2-auth-plan.md` 3절, 비교한 안과 고른 과정은 `auth-token-decisions.md`]
 - **토큰에 담는 값.** 액세스: `githubId`, `role`, `sid`(로그인 번호). 리프레시: `githubId`, `sid`, `jti`(토큰 번호). `type`으로 둘을 구별한다. 토큰은 누구나 읽을 수 있으므로 이메일 같은 개인정보는 담지 않는다.
 - **가드는 토큰만 본다.** 서명, 만료, `type`, `role`을 확인하고 DB와 Redis를 조회하지 않는다. 블랙리스트는 없앴다.
 - **수명.** 액세스 1시간, 리프레시는 로그인한 날부터 30일이고 갱신해도 늘어나지 않는다. `PENDING`의 액세스 토큰만 1분이다. 승인이 곧 반영되게 하려는 것이고, 프론트에 분기를 두지 않아도 된다.
