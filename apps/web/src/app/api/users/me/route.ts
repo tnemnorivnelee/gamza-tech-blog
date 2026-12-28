@@ -12,10 +12,12 @@ import { NextResponse } from "next/server";
  * 응답: { role: string | null, profile: UserProfileResponse | null }
  */
 export async function GET(): Promise<NextResponse> {
+  // 백엔드가 멈추면 헤더가 로딩 표시에서 멈춘다. 두 조회를 합쳐 3초 안에 답이 없으면 비로그인으로 보여 준다.
+  const options: RequestInit = { cache: "no-store", signal: AbortSignal.timeout(3000) };
   const userService = createUserServiceServer();
 
   // getUserRole은 내부적으로 예외를 삼키고 null을 반환한다(비로그인 등)
-  const role = await userService.getUserRole({ cache: "no-store" });
+  const role = await userService.getUserRole(options);
 
   if (!role || role === "PRE_REGISTER") {
     return NextResponse.json({ role: role ?? null, profile: null });
@@ -23,7 +25,7 @@ export async function GET(): Promise<NextResponse> {
 
   let profile: UserProfileResponse | null = null;
   try {
-    profile = await userService.getProfile({ cache: "no-store" });
+    profile = await userService.getProfile(options);
   } catch (error) {
     console.warn(
       "Profile fetch failed in /api/users/me:",

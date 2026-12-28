@@ -19,11 +19,14 @@ const BLOCKED_BOT_PATTERNS = [
   /cohere-ai/i,
 ];
 
+// 백엔드가 멈춰도 페이지는 열려야 한다. 백엔드의 Redis 제한(1초)보다 길고, 같은 토큰을 다시 받아 주는 10초보다 짧아야 한다.
+const REISSUE_TIMEOUT_MS = 3000;
+
 /**
  * 백엔드에 토큰 재발급을 요청하고 응답의 Set-Cookie 헤더 배열을 반환합니다.
  *
  * 성공하면 새 토큰 두 개, 로그인이 끝났으면(403) 두 쿠키를 지우는 값이 옵니다.
- * 네트워크 오류나 5xx처럼 Set-Cookie가 없으면 빈 배열이고, 쿠키는 그대로 남아 다음 요청에서 다시 시도합니다.
+ * 네트워크 오류, 시간 초과, 5xx처럼 Set-Cookie가 없으면 빈 배열이고, 쿠키는 그대로 남아 다음 요청에서 다시 시도합니다.
  */
 async function reissueToken(request: NextRequest): Promise<string[]> {
   const backendUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -33,6 +36,7 @@ async function reissueToken(request: NextRequest): Promise<string[]> {
     const res = await fetch(`${backendUrl}/api/auth/reissue`, {
       method: "POST",
       headers: { cookie: request.headers.get("cookie") ?? "" },
+      signal: AbortSignal.timeout(REISSUE_TIMEOUT_MS),
     });
     return res.headers.getSetCookie();
   } catch {

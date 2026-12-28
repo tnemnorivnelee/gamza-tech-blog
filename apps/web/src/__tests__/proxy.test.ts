@@ -88,6 +88,7 @@ describe("proxy", () => {
       expect(global.fetch).toHaveBeenCalledWith("https://api.example.com/api/auth/reissue", {
         method: "POST",
         headers: { cookie: "refreshToken=refresh-token" },
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -132,6 +133,28 @@ describe("proxy", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("set-cookie")).toBeNull();
       }
+    });
+
+    it("백엔드가 답하지 않으면 3초 뒤 포기하고 쿠키를 둔 채 통과시켜야 함", async () => {
+      const controller = new AbortController();
+      const timeout = jest.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+      // 끝없이 기다리다가 신호가 오면 끝나는 fetch
+      jest
+        .spyOn(global, "fetch")
+        .mockImplementation(
+          (_url, init) =>
+            new Promise((_, reject) =>
+              init?.signal?.addEventListener("abort", () => reject(new Error("timeout")))
+            )
+        );
+
+      const pending = proxy(makeRequest("/", { refreshToken: "refresh-token" }));
+      controller.abort();
+      const res = await pending;
+
+      expect(timeout).toHaveBeenCalledWith(3000);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("set-cookie")).toBeNull();
     });
   });
 
