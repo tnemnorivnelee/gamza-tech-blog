@@ -191,13 +191,15 @@ describe('UserService', () => {
     });
   });
 
-  it('getPendingUsers는 저장소의 목록을 그대로 준다', async () => {
+  it('getPendingUsers는 저장소의 목록을 주고, 가입 요청 시각은 초까지의 문자열로 바꾼다', async () => {
     const { service, repo } = setup();
-    const pending = [
-      { userId: 3, gamjaBatch: null, name: '이름', position: null },
-    ];
-    repo.findPendingUsers.mockResolvedValue(pending);
-    expect(await service.getPendingUsers()).toEqual(pending);
+    const user = { userId: 3, gamjaBatch: null, name: '이름', position: null };
+    repo.findPendingUsers.mockResolvedValue([
+      { ...user, requestedAt: new Date('2026-12-30T14:05:09.120Z') },
+    ]);
+    expect(await service.getPendingUsers()).toEqual([
+      { ...user, requestedAt: '2026-12-30T14:05:09' },
+    ]);
   });
 
   // 옛 @Cacheable: userProfile(키 githubId), publicProfileAggregate(키 "닉네임-쪽 번호-쪽 크기"). 둘 다 만료는 5분이다.

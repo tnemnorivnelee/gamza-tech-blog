@@ -43,6 +43,12 @@ export interface PendingUserResponse {
    * @memberof PendingUserResponse
    */
   position?: string;
+  /**
+   * 가입 요청 일시
+   * @type {string}
+   * @memberof PendingUserResponse
+   */
+  requestedAt?: string;
 }
 
 /**
@@ -68,6 +74,7 @@ export function PendingUserResponseFromJSONTyped(
     gamjaBatch: json["gamjaBatch"] == null ? undefined : json["gamjaBatch"],
     name: json["name"] == null ? undefined : json["name"],
     position: json["position"] == null ? undefined : json["position"],
+    requestedAt: json["requestedAt"] == null ? undefined : json["requestedAt"],
   };
 }
 
@@ -88,5 +95,6 @@ export function PendingUserResponseToJSONTyped(
     gamjaBatch: value["gamjaBatch"],
     name: value["name"],
     position: value["position"],
+    requestedAt: value["requestedAt"],
   };
 }

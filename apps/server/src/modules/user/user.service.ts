@@ -61,8 +61,12 @@ export class UserService {
     );
   }
 
-  getPendingUsers(): Promise<PendingUserResponse[]> {
-    return this.users.findPendingUsers();
+  async getPendingUsers(): Promise<PendingUserResponse[]> {
+    const users = await this.users.findPendingUsers();
+    return users.map((user) => ({
+      ...user,
+      requestedAt: toLocalDateTimeSeconds(user.requestedAt),
+    }));
   }
 
   // 학번이 이미 있으면 409 U004다. 옛 validateDuplicateStudentNumber가 학번 중복에 이메일 중복 코드(EMAIL_ALREADY_EXISTS)를 썼다.

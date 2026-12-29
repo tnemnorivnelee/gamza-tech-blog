@@ -38,6 +38,7 @@ export interface PendingUser {
   readonly gamjaBatch: number | null;
   readonly name: string;
   readonly position: string | null;
+  readonly requestedAt: Date;
 }
 
 // 내 프로필을 읽는 칸이다. 읽기(findProfileByGithubId)와 프로필 쓰기(UserWriteRepository)가 같은 응답을 만들어서 함께 쓴다.
@@ -117,12 +118,24 @@ export class UserQueryRepository {
   }
 
   // 옛 findAllByRole은 순서를 정하지 않았다. 기본 키 순서(가입 순)로 짐작해 userId 오름차순으로 둔다 [추정].
+  // 가입 요청 시각은 전용 컬럼이 없어 updated_at으로 읽는다: 가입 폼을 내면 PENDING이 되면서 갱신되고, 승인 전에는 프로필을 고칠 수 없다.
+  // shortcut: 이메일 없이 가입한 사람이 승인 전에 다시 로그인하면 이메일이 채워지며 시각도 밀린다. 정확한 기록이 필요해지면 전용 컬럼을 둔다.
   async findPendingUsers(): Promise<PendingUser[]> {
     const rows = await this.prisma.user.findMany({
       where: { role: 'PENDING' },
       orderBy: { userId: 'asc' },
-      select: { userId: true, gamjaBatch: true, name: true, position: true },
+      select: {
+        userId: true,
+        gamjaBatch: true,
+        name: true,
+        position: true,
+        updatedAt: true,
+      },
     });
-    return rows.map((row) => ({ ...row, userId: Number(row.userId) }));
+    return rows.map(({ updatedAt, ...row }) => ({
+      ...row,
+      userId: Number(row.userId),
+      requestedAt: updatedAt,
+    }));
   }
 }

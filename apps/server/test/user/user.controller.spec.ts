@@ -54,7 +54,13 @@ const PUBLIC_PROFILE: UserPublicProfileResponse = {
   posts: new PagedResponse<PostListResponse>([], 0, 20, 0, 0),
 };
 const PENDING: PendingUserResponse[] = [
-  { userId: 12, gamjaBatch: 9, name: '박지훈', position: 'BACKEND' },
+  {
+    userId: 12,
+    gamjaBatch: 9,
+    name: '박지훈',
+    position: 'BACKEND',
+    requestedAt: '2026-12-30T14:05:09',
+  },
 ];
 
 // 서비스는 가짜다. 이 시험은 요청 해석(경로의 닉네임, page, size), 메시지, 오류 코드, 접근 규칙을 본다.
