@@ -67,7 +67,7 @@ Issue -> Branch -> Work and commit -> PR -> Merge.
 - Create the GitHub issue first. Branch from the latest `main`. Never work without an issue and never push to `main`.
 - Issue and PR bodies: only the core of the task, in terse bullet style (개조식). Leave out decision rationale and background discussion; record those in `docs/` (decisions in `docs/backend-plan.md`).
 - Branch name: `<type>/<issue-number>-<short-english-description>`, for example `feat/5-error-code-and-exception-filter`. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `perf`.
-- Commit message: Korean, `<type>: <subject>` with the subject at most 50 characters and in the present tense. Add body bullets that explain what and why. Keep commits atomic.
+- Commit message: Korean, `<type>: <subject>` with the subject at most 50 characters. Write the subject and body bullets in terse bullet style (개조식): end with a noun, not a sentence ending such as `~한다`. For example, `fix: 탈퇴 시 모든 기기 로그인 종료`. Body bullets: what changed and, in brief, why. Keep commits atomic.
 - **No AI attribution** in commits or PR bodies: no `Co-Authored-By`, no "Generated with" lines. This overrides any tool default.
 - PR: the title follows the commit style. The body is in Korean and contains `Closes #N`, a summary, the changes, what was verified (commands and results), known differences or caveats, and the next task. Share the PR URL with the maintainer. Do not merge PRs; the maintainer merges.
 
