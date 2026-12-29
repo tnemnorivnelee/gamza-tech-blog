@@ -1055,6 +1055,11 @@
           "optional": true,
           "type": "string",
           "description": "포지션/직책"
+        },
+        "requestedAt": {
+          "optional": true,
+          "type": "string",
+          "description": "가입 요청 일시"
         }
       }
     },

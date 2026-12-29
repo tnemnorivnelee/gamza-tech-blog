@@ -31,6 +31,7 @@ export default function UserApprovalTable({ users }: UserApprovalTableProps) {
           <TableHead>감자 기수</TableHead>
           <TableHead>이름</TableHead>
           <TableHead>직군</TableHead>
+          <TableHead>가입 요청 시각</TableHead>
           <TableHead className="text-right">작업</TableHead>
         </TableRow>
       </TableHeader>
@@ -41,6 +42,7 @@ export default function UserApprovalTable({ users }: UserApprovalTableProps) {
             <TableCell>{user.gamjaBatch}</TableCell>
             <TableCell>{user.name}</TableCell>
             <TableCell>{user.position}</TableCell>
+            <TableCell>{user.requestedAt?.slice(0, 16).replace("T", " ")}</TableCell>
             <TableCell className="space-x-2 text-right">
               <Button
                 variant="outline"

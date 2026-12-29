@@ -21,4 +21,8 @@ export class PendingUserResponse {
 
   @ApiPropertyOptional({ type: 'string', description: '포지션/직책' })
   position!: string | null;
+
+  // format을 date-time으로 적지 않는다: 적으면 프론트 생성기가 Date로 바꾸는데, 시간대 표시가 없는 값이라 서버(UTC)와 브라우저(KST)가 다르게 읽는다.
+  @ApiPropertyOptional({ type: 'string', description: '가입 요청 일시' })
+  requestedAt!: string;
 }

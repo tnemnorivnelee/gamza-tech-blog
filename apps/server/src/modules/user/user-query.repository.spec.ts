@@ -285,11 +285,13 @@ describe.skipIf(!reachable)('UserQueryRepository (진짜 MySQL)', () => {
 
   describe('findPendingUsers', () => {
     it('role이 PENDING인 사용자만, userId 오름차순으로 준다', async () => {
+      const requestedAt = new Date(NOW.getTime() + 60_000);
       const a = await createUser({
         role: 'PENDING',
         name: '가',
         gamjaBatch: 9,
         position: 'FRONTEND',
+        updatedAt: requestedAt,
       });
       await createUser({ role: 'USER' });
       await createUser({ role: 'PRE_REGISTER' });
@@ -307,12 +309,14 @@ describe.skipIf(!reachable)('UserQueryRepository (진짜 MySQL)', () => {
           gamjaBatch: 9,
           name: '가',
           position: 'FRONTEND',
+          requestedAt,
         },
         {
           userId: Number(b.userId),
           gamjaBatch: null,
           name: '나',
           position: null,
+          requestedAt: NOW,
         },
       ]);
     });
