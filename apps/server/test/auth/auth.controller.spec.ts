@@ -146,9 +146,7 @@ const expectCookiesExpired = (res: Reply) => {
 };
 const expectAuthCookieAttributes = (cookie: Reply['setCookies'][number]) => {
   expect(cookie.attrs.get('path')).toBe('/');
-  expect(cookie.attrs.get('samesite')).toBe(
-    cookie.name === 'authorization' ? 'Lax' : 'None',
-  );
+  expect(cookie.attrs.get('samesite')).toBe('Lax');
   expect(cookie.attrs.has('secure')).toBe(true);
   expect(cookie.attrs.has('httponly')).toBe(true);
 };

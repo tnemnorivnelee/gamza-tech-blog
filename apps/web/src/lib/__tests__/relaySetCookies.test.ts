@@ -21,7 +21,7 @@ describe("relaySetCookies", () => {
     );
     headers.append(
       "Set-Cookie",
-      "refreshToken=; Max-Age=0; Domain=.example.com; Path=/; HttpOnly; Secure; SameSite=None"
+      "refreshToken=; Max-Age=0; Domain=.example.com; Path=/; HttpOnly; Secure; SameSite=Lax"
     );
 
     await relaySetCookies(headers);
@@ -36,7 +36,7 @@ describe("relaySetCookies", () => {
     };
     expect(set.mock.calls.map(([cookie]) => cookie)).toEqual([
       expect.objectContaining({ ...common, name: "authorization", sameSite: "lax" }),
-      expect.objectContaining({ ...common, name: "refreshToken", sameSite: "none" }),
+      expect.objectContaining({ ...common, name: "refreshToken", sameSite: "lax" }),
     ]);
   });
 

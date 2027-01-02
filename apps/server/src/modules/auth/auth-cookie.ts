@@ -2,27 +2,19 @@ import type { CookieOptions, Response } from 'express';
 import type { JwtTokenService } from './jwt-token.service.js';
 import type { IssuedTokens } from './token-store.js';
 
-// 옛 CookieUtils와 같은 속성이다. 쿠키 속성은 만들 때와 지울 때가 같아야 브라우저가 같은 쿠키로 보고 지운다.
+// 쿠키 속성은 만들 때와 지울 때가 같아야 브라우저가 같은 쿠키로 보고 지운다.
 // Secure는 항상 켠다(로컬 http://localhost에서도 옛 동작 그대로). domain이 undefined이면 Domain 속성이 빠진다.
 const ACCESS_COOKIE = 'authorization';
 const REFRESH_COOKIE = 'refreshToken';
 
-// 자바스크립트가 못 읽는다(HttpOnly). 프론트도 Next 서버에서만 읽는다. 다른 사이트에서 오는 요청에는 보내지 않는다(Lax).
-const accessCookieOptions = (domain?: string): CookieOptions => ({
+// 두 쿠키가 같이 쓴다. 자바스크립트가 못 읽고(HttpOnly, 프론트도 Next 서버에서만 읽는다), 다른 사이트가 보낸 POST에는 실리지 않는다(Lax).
+// 리프레시 쿠키만 None이면 안 된다: 액세스 쿠키 없이 리프레시 쿠키만 와도 proxy.ts가 갱신해서 요청을 처리한다. 프론트와 API는 같은 사이트(gamza.xyz)라 Lax로도 전송된다.
+const authCookieOptions = (domain?: string): CookieOptions => ({
   domain,
   path: '/',
   httpOnly: true,
   secure: true,
   sameSite: 'lax',
-});
-
-// 자바스크립트가 못 읽는다(HttpOnly). 프론트와 API 도메인이 달라도 보내려고 None이다.
-const refreshCookieOptions = (domain?: string): CookieOptions => ({
-  domain,
-  path: '/',
-  httpOnly: true,
-  secure: true,
-  sameSite: 'none',
 });
 
 // 액세스 쿠키를 토큰보다 이만큼 먼저 없앤다. 브라우저는 쿠키를 받은 때부터 세어서 응답이 오는 시간만큼 늦게 지우고, 요청이 가는 동안에도 토큰이 만료될 수 있다.
@@ -38,7 +30,7 @@ export function setAuthCookies(
   domain?: string,
 ): void {
   res.cookie(ACCESS_COOKIE, accessToken, {
-    ...accessCookieOptions(domain),
+    ...authCookieOptions(domain),
     maxAge:
       Math.max(
         jwt.remainingSeconds(accessToken) - ACCESS_COOKIE_MARGIN_SECONDS,
@@ -46,7 +38,7 @@ export function setAuthCookies(
       ) * 1000,
   });
   res.cookie(REFRESH_COOKIE, refreshToken, {
-    ...refreshCookieOptions(domain),
+    ...authCookieOptions(domain),
     maxAge: jwt.remainingSeconds(refreshToken) * 1000,
   });
 }
@@ -54,14 +46,14 @@ export function setAuthCookies(
 // 액세스 쿠키만 Max-Age=0으로 만료시킨다. 로그인은 그대로라서 프론트가 다음 요청에서 재발급을 받는다.
 // 토큰에 담긴 role이 옛 값이 됐을 때 쓴다. res.clearCookie는 Express 5에서 maxAge를 무시하고 Expires만 보내서(옛 서버는 Max-Age=0) 쓰지 않았다.
 export function expireAccessCookie(res: Response, domain?: string): void {
-  res.cookie(ACCESS_COOKIE, '', { ...accessCookieOptions(domain), maxAge: 0 });
+  res.cookie(ACCESS_COOKIE, '', { ...authCookieOptions(domain), maxAge: 0 });
 }
 
 // 두 쿠키를 모두 만료시킨다(로그인이 끝났을 때).
 export function expireAuthCookies(res: Response, domain?: string): void {
   expireAccessCookie(res, domain);
   res.cookie(REFRESH_COOKIE, '', {
-    ...refreshCookieOptions(domain),
+    ...authCookieOptions(domain),
     maxAge: 0,
   });
 }

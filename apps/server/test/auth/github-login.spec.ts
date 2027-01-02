@@ -355,11 +355,11 @@ describe('GitHub 로그인', () => {
       expect(access?.attrs.get('samesite')).toBe('Lax');
       expect(access?.attrs.has('secure')).toBe(true);
       expect(access?.attrs.has('httponly')).toBe(true);
-      // 자바스크립트가 못 읽고, 프론트와 API 도메인이 달라도 보내려고 None이다.
+      // 리프레시 쿠키도 Lax다. None이면 다른 사이트가 보낸 POST에 실려 프론트가 갱신해 버린다.
       expectMaxAge(refresh, REFRESH_TTL);
       expect(refresh?.attrs.get('domain')).toBe('.gamza.xyz');
       expect(refresh?.attrs.get('path')).toBe('/');
-      expect(refresh?.attrs.get('samesite')).toBe('None');
+      expect(refresh?.attrs.get('samesite')).toBe('Lax');
       expect(refresh?.attrs.has('secure')).toBe(true);
       expect(refresh?.attrs.has('httponly')).toBe(true);
     });
