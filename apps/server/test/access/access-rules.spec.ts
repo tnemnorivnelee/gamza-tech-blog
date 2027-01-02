@@ -32,12 +32,12 @@ describe('접근 규칙 표', () => {
     expect(inContract).toHaveLength(48);
   });
 
-  it('분류 개수는 계획서와 같다: 공개 13, 로그인 27, ADMIN 6, 특수 2', () => {
+  it('분류 개수는 계획서와 같다: 공개 13, 로그인 26, ADMIN 6, 특수 3(로그아웃을 옮겼다)', () => {
     const counts: Record<string, number> = {};
     for (const name of Object.keys(oldAccessRules)) {
       counts[kindOf(name)] = (counts[kindOf(name)] ?? 0) + 1;
     }
-    expect(counts).toEqual({ public: 13, login: 27, admin: 6, special: 2 });
+    expect(counts).toEqual({ public: 13, login: 26, admin: 6, special: 3 });
   });
 
   it('옛 서버에서 항상 거부된 작업은 로그인 분류에 있다', () => {
@@ -48,7 +48,7 @@ describe('접근 규칙 표', () => {
   // 경로 규칙을 메서드 이름으로 옮기다 틀리기 쉬운 곳을 따로 고정한다.
   it.each([
     ['reissue', 'public'], // 토큰 재발급은 토큰 없이 부른다
-    ['logout', 'login'],
+    ['logout', 'special'],
     ['getMyPosts', 'login'], // GET /posts/me는 GET /posts/* 공개 규칙의 예외다
     ['getPostDetail', 'public'],
     ['getComments', 'login'], // 댓글 조회는 공개가 아니다

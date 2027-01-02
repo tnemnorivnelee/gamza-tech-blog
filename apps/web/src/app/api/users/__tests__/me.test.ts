@@ -89,4 +89,22 @@ describe("GET /api/users/me", () => {
     expect(response.status).toBe(200);
     expect(body).toEqual({ role: "USER", profile: null });
   });
+
+  it("role과 프로필 조회에 같은 3초 제한을 걸어야 함", async () => {
+    // Given
+    const timeout = jest.spyOn(AbortSignal, "timeout");
+    const getUserRole = jest.fn().mockResolvedValue("USER");
+    const getProfile = jest.fn().mockResolvedValue({ nickname: "dev" });
+    mockService({ getUserRole, getProfile });
+
+    // When
+    await GET();
+
+    // Then: 신호 하나를 같이 써서 둘을 합쳐 3초다
+    expect(timeout).toHaveBeenCalledTimes(1);
+    expect(timeout).toHaveBeenCalledWith(3000);
+    const options = { cache: "no-store", signal: timeout.mock.results[0].value };
+    expect(getUserRole).toHaveBeenCalledWith(options);
+    expect(getProfile).toHaveBeenCalledWith(options);
+  });
 });

@@ -39,6 +39,8 @@ export class CommentService {
       throw new BusinessException(ErrorCode.COMMENT_NOT_FOUND);
     if (result.status === 'PARENT_OF_OTHER_POST')
       throw new BusinessException(ErrorCode.COMMENT_INVALID_PARENT);
+    if (result.status === 'USER_NOT_FOUND')
+      throw new BusinessException(ErrorCode.USER_NOT_FOUND);
     await this.cache.evict('postDetail', String(postId));
     return toCommentResponse(result.comment, []);
   }

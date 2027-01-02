@@ -16,7 +16,7 @@ import {
   type UploadedPart,
 } from '../../infra/storage/image-upload.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
-import type { User } from '../user/user.repository.js';
+import type { AccessClaims } from '../auth/jwt-token.service.js';
 import { ProfileImageResponse } from './dto/profile-image-response.dto.js';
 import { ProfileImageService } from './profile-image.service.js';
 
@@ -48,7 +48,7 @@ export class ProfileImageController {
   })
   @OkOf(ProfileImageResponse)
   async updateProfileImage(
-    @CurrentUser() user: User,
+    @CurrentUser() user: AccessClaims,
     @UploadedFiles() parts: UploadedPart[],
   ) {
     const file = pickImageFile(parts, 'imageFile');
@@ -65,7 +65,7 @@ export class ProfileImageController {
   @ApiOperation({ summary: '프로필 사진 삭제' })
   @Delete()
   @OkVoid()
-  async deleteProfileImage(@CurrentUser() user: User) {
+  async deleteProfileImage(@CurrentUser() user: AccessClaims) {
     await this.images.deleteProfileImage(user.githubId);
     return ResponseDto.of('프로필 이미지 삭제 성공');
   }

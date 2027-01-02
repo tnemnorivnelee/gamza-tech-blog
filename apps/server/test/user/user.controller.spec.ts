@@ -119,10 +119,14 @@ async function createApp() {
           : { ...headers, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.status, body: await res.json() };
+    return {
+      status: res.status,
+      body: await res.json(),
+      setCookies: res.headers.getSetCookie(),
+    };
   };
   const bearer = (githubId: string) => ({
-    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken(githubId)}`,
+    authorization: `Bearer ${moduleRef.get(JwtTokenService).createAccessToken({ githubId, role: USERS.get(githubId)?.role ?? 'USER', sid: 'test-login' })}`,
   });
   return { app, service, get, send, bearer };
 }
@@ -377,6 +381,9 @@ describe('사용자 쓰기 API', () => {
         timestamp: expect.any(Number),
       });
       expect(t.service.completeProfile).toHaveBeenCalledWith('newbie', VALID);
+      // 토큰의 role이 옛 값이 되어 액세스 쿠키만 만료시킨다. 로그인(리프레시 쿠키)은 그대로다.
+      expect(res.setCookies).toHaveLength(1);
+      expect(res.setCookies[0]).toMatch(/^authorization=; Max-Age=0;/);
     });
 
     it('이메일은 없어도 되고, 없으면 null로 넘어간다', async () => {
@@ -516,6 +523,10 @@ describe('사용자 쓰기 API', () => {
           timestamp: expect.any(Number),
         });
         expect(t.service.withdraw).toHaveBeenCalledWith(who);
+        expect(res.setCookies.map((c) => c.split(';')[0])).toEqual([
+          'authorization=',
+          'refreshToken=',
+        ]);
       },
     );
 
@@ -543,6 +554,7 @@ describe('사용자 쓰기 API', () => {
       const res = await t.send('DELETE', withdraw, t.bearer('octo'));
 
       expect(res).toMatchObject({ status: 500, body: { code: 'C004' } });
+      expect(res.setCookies).toEqual([]);
       silence.mockRestore();
     });
   });

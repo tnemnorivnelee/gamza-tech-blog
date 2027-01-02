@@ -1,122 +1,91 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Redis } from 'ioredis';
-import { TokenStore } from './token-store.js';
+import {
+  type IssuedTokens,
+  ROTATE_GRACE_SECONDS,
+  type RotateRequest,
+  type RotateResult,
+  TokenStore,
+} from './token-store.js';
 
-// 키 이름은 옛 RefreshTokenDao·BlacklistServiceImpl과 같다.
-const REFRESH_PREFIX = 'refresh:'; // refresh:<토큰> → githubId
-const USER_REFRESH_PREFIX = 'userRefresh:'; // userRefresh:<githubId> → 토큰
-const BLACKLIST_PREFIX = 'blacklist:access:'; // blacklist:access:<토큰> → "true"
+// login:<githubId>:<sid> → 지금 유효한 리프레시 토큰 번호. 사용자가 앞에 있어야 탈퇴할 때 그 사용자의 것만 골라 지울 수 있다.
+// githubId는 g_<GitHub 회원 번호>다. 이름이나 이메일은 키에 넣지 않는다.
+const loginKey = (githubId: string, sid: string) => `login:${githubId}:${sid}`;
+const ROTATED_PREFIX = 'rotated:'; // rotated:<옛 번호> → 그때 내준 토큰(JSON)
 
-// 옛 RefreshTokenDao.ROTATE_REFRESH_TOKEN_SCRIPT 그대로다. Lua는 Redis 안에서 도는 작은 스크립트이고,
-// 스크립트 하나가 명령 하나로 처리되어 중간에 다른 요청이 끼어들 수 없다(동시 로그인에도 사용자당 토큰이 하나만 남는다).
-// KEYS[1]=userRefresh:<githubId>, KEYS[2]=refresh:<새 토큰>, ARGV=[refresh: 접두사, githubId, 새 토큰, 수명(초)]
-const ROTATE_REFRESH_TOKEN_SCRIPT = `
-local userKey = KEYS[1]
-local newTokenKey = KEYS[2]
-local tokenPrefix = ARGV[1]
-local userId = ARGV[2]
-local newToken = ARGV[3]
-local ttl = tonumber(ARGV[4])
-
-local oldToken = redis.call('GET', userKey)
-if oldToken then
-	redis.call('DEL', tokenPrefix .. oldToken)
+// Lua는 Redis 안에서 도는 작은 스크립트다. 스크립트 하나가 명령 하나로 처리되어 중간에 다른 요청이 끼어들 수 없다.
+// "지금 유효한 토큰인가?"와 "교체"를 따로 보내면 동시에 온 두 요청이 모두 교체에 성공할 수 있다.
+// KEEPTTL은 값만 바꾸고 남은 만료를 그대로 둔다. 그래서 마감이 로그인한 날부터 센 그대로다.
+// KEYS[1]=login:<githubId>:<sid>, KEYS[2]=rotated:<낸 번호>, ARGV=[낸 번호, 새 번호, 새 토큰(JSON), 유예 시간(초)]
+const ROTATE_SCRIPT = `
+local current = redis.call('GET', KEYS[1])
+if not current then
+	return 'missing'
 end
-
-redis.call('SET', newTokenKey, userId, 'EX', ttl)
-redis.call('SET', userKey, newToken, 'EX', ttl)
-return 1
+if current == ARGV[1] then
+	redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+	redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[4])
+	return ARGV[3]
+end
+local saved = redis.call('GET', KEYS[2])
+if saved then
+	return saved
+end
+redis.call('DEL', KEYS[1])
+return 'reused'
 `;
 
-// 토큰 상태를 Redis에 적는 TokenStore 구현이다. 생성자에 `redis: Redis`라고 적으면 Nest가 RedisModule의 연결을 넣어 준다(주입).
-// 리프레시 교체 말고는 실패(연결 끊김 등)를 잡지 않고 던진다. 전역 예외 필터가 500 C004로 바꾼다.
+// 로그인 상태를 Redis에 적는 TokenStore 구현이다. 생성자에 `redis: Redis`라고 적으면 Nest가 RedisModule의 연결을 넣어 준다(주입).
+// 실패(연결 끊김 등)는 잡지 않고 던진다. 전역 예외 필터가 500 C004로 바꾼다.
 @Injectable()
 export class RedisTokenStore extends TokenStore {
-  // Nest의 로그 도구. 출력 앞에 클래스 이름이 붙는다(console.log보다 구분하기 쉽다).
-  private readonly logger = new Logger(RedisTokenStore.name);
-
   constructor(private readonly redis: Redis) {
     super();
   }
 
-  // 남은 수명이 0이면 Redis가 SET EX 0을 거부해서 던진다. 옛 BlacklistServiceImpl도 남은 수명을 그대로 넘겼다(improvement-candidates.md 13번).
-  async blacklistAccessToken(token: string, ttlSeconds: number): Promise<void> {
-    await this.redis.set(BLACKLIST_PREFIX + token, 'true', 'EX', ttlSeconds);
-  }
-
-  async isAccessTokenBlacklisted(token: string): Promise<boolean> {
-    return (await this.redis.exists(BLACKLIST_PREFIX + token)) === 1;
-  }
-
-  // 옛 RefreshTokenDao.rotateRefreshToken과 같다: Lua로 한 덩어리 교체를 먼저 시도하고, 실패하면 경고를 남기고 키를 하나씩 바꾼다.
-  async rotateRefreshToken(
+  async startLogin(
     githubId: string,
-    refreshToken: string,
+    sid: string,
+    refreshJti: string,
     ttlSeconds: number,
   ): Promise<void> {
-    try {
-      await this.redis.eval(
-        ROTATE_REFRESH_TOKEN_SCRIPT,
-        2, // KEYS의 개수. 이 뒤의 두 값이 KEYS, 나머지가 ARGV다.
-        USER_REFRESH_PREFIX + githubId,
-        REFRESH_PREFIX + refreshToken,
-        REFRESH_PREFIX,
-        githubId,
-        refreshToken,
-        Math.max(ttlSeconds, 1), // 옛 코드와 같다(0 이하의 수명을 막는다).
+    await this.redis.set(loginKey(githubId, sid), refreshJti, 'EX', ttlSeconds);
+  }
+
+  async rotate(request: RotateRequest): Promise<RotateResult> {
+    // 스크립트가 돌려주는 값은 우리가 위에서 정한 문자열뿐이다.
+    const reply = (await this.redis.eval(
+      ROTATE_SCRIPT,
+      2, // KEYS의 개수. 이 뒤의 두 값이 KEYS, 나머지가 ARGV다.
+      loginKey(request.githubId, request.sid),
+      ROTATED_PREFIX + request.usedJti,
+      request.usedJti,
+      request.nextJti,
+      JSON.stringify(request.tokens),
+      ROTATE_GRACE_SECONDS,
+    )) as string;
+    if (reply === 'missing' || reply === 'reused') return reply;
+    return JSON.parse(reply) as IssuedTokens;
+  }
+
+  async endLogin(githubId: string, sid: string): Promise<void> {
+    await this.redis.del(loginKey(githubId, sid));
+  }
+
+  // Redis는 이름으로만 찾을 수 있어서 키 이름을 조금씩 훑어(SCAN) 이 사용자의 것을 지운다. ReadCache.evictAll과 같은 방식이다.
+  // shortcut: 다른 키까지 모두 훑는다. 탈퇴는 드물어 괜찮고, 키가 수십만 개로 늘면 사용자별 목록을 따로 둔다.
+  async endAllLogins(githubId: string): Promise<void> {
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.redis.scan(
+        cursor,
+        'MATCH',
+        loginKey(githubId, '*'),
+        'COUNT',
+        100,
       );
-      return;
-    } catch (error) {
-      const cause = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Lua refresh rotate 실패, 레거시 회전으로 폴백 githubId=${githubId} cause=${cause}`,
-      );
-    }
-    await this.rotateRefreshTokenLegacy(githubId, refreshToken, ttlSeconds);
-  }
-
-  // 옛 rotateRefreshTokenLegacy 그대로다. 명령 네 개가 따로 가서 한 덩어리가 아니다(동시에 로그인하면 토큰이 둘 남을 수 있다).
-  // 수명도 옛 코드처럼 그대로 넘긴다(Lua 쪽의 최소 1초 보정이 없다). improvement-candidates.md 14번.
-  private async rotateRefreshTokenLegacy(
-    githubId: string,
-    refreshToken: string,
-    ttlSeconds: number,
-  ): Promise<void> {
-    const userKey = USER_REFRESH_PREFIX + githubId;
-    const oldToken = await this.redis.get(userKey);
-    if (oldToken !== null) {
-      await this.redis.del(REFRESH_PREFIX + oldToken);
-    }
-    await this.redis.set(
-      REFRESH_PREFIX + refreshToken,
-      githubId,
-      'EX',
-      ttlSeconds,
-    );
-    await this.redis.set(userKey, refreshToken, 'EX', ttlSeconds);
-  }
-
-  async findGithubIdByRefreshToken(
-    refreshToken: string,
-  ): Promise<string | undefined> {
-    return (await this.redis.get(REFRESH_PREFIX + refreshToken)) ?? undefined;
-  }
-
-  // EXPIRE는 있는 키의 만료만 새로 잡고, 없는 키는 만들지 않는다.
-  async extendRefreshToken(
-    refreshToken: string,
-    ttlSeconds: number,
-  ): Promise<void> {
-    await this.redis.expire(REFRESH_PREFIX + refreshToken, ttlSeconds);
-  }
-
-  // 옛 BlacklistServiceImpl과 같은 순서다: userRefresh를 읽고 지운 뒤, 그 값이 가리키는 refresh 키를 지운다.
-  async removeRefreshTokens(githubId: string): Promise<void> {
-    const userKey = USER_REFRESH_PREFIX + githubId;
-    const refreshToken = await this.redis.get(userKey);
-    await this.redis.del(userKey);
-    if (refreshToken !== null) {
-      await this.redis.del(REFRESH_PREFIX + refreshToken);
-    }
+      if (keys.length > 0) await this.redis.del(...keys);
+      cursor = next;
+    } while (cursor !== '0');
   }
 }

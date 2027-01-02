@@ -179,6 +179,18 @@ describe.skipIf(!reachable)('UserWriteRepository (진짜 MySQL)', () => {
       });
     });
 
+    // 가드는 토큰의 role만 본다. 옛 PRE_REGISTER 토큰으로 다시 불러도 승인이 취소되면 안 된다.
+    it.each(['PENDING', 'USER', 'ADMIN'] as const)(
+      '이미 %s이면 NOT_PRE_REGISTER이고 아무것도 바뀌지 않는다',
+      async (role) => {
+        const user = await createUser({ role });
+        expect(await repo.completeProfile(user.githubId, FIELDS)).toEqual({
+          status: 'NOT_PRE_REGISTER',
+        });
+        expect(await reload(user.githubId)).toEqual(user);
+      },
+    );
+
     it('이메일이 다른 사용자와 겹치면 유일 제약에 걸려 실패하고 아무것도 바뀌지 않는다', async () => {
       const taken = await createUser();
       const user = await createUser();

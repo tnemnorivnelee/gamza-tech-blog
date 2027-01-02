@@ -54,57 +54,92 @@ describe('JwtTokenService', () => {
     vi.unstubAllEnvs();
   });
 
+  const ACCESS = { githubId: 'octocat', role: 'USER', sid: 's1' } as const;
+  const refreshClaims = () => ({
+    githubId: 'octocat',
+    sid: 's1',
+    jti: 'r1',
+    exp: nowSeconds() + 60,
+  });
+
   describe('발급', () => {
-    it('액세스 토큰은 HS256이고 클레임이 옛 JwtProvider와 같다(role 없음)', () => {
-      const token = service.createAccessToken('octocat');
-      const header = part(token, 0);
+    // 토큰은 누구나 읽을 수 있다. 담는 값이 늘면 이 시험이 알려 준다.
+    it('액세스 토큰은 HS256이고 정해 둔 값만 담는다', () => {
+      const token = service.createAccessToken(ACCESS);
       const payload = part(token, 1);
 
-      expect(header.alg).toBe('HS256');
+      expect(part(token, 0).alg).toBe('HS256');
       expect(Object.keys(payload).sort()).toEqual([
         'exp',
         'githubId',
         'iat',
         'jti',
+        'role',
+        'sid',
         'sub',
+        'type',
       ]);
-      expect(payload).toMatchObject({ sub: 'GamjaTech', githubId: 'octocat' });
+      expect(payload).toMatchObject({
+        ...ACCESS,
+        sub: SUBJECT,
+        type: 'access',
+      });
       expect(payload.jti).toMatch(UUID);
       expect(payload.exp - payload.iat).toBe(7200);
     });
 
-    it('리프레시 토큰은 같은 방식이고 수명만 다르다', () => {
-      const payload = part(service.createRefreshToken('octocat'), 1);
-      expect(payload).toMatchObject({ sub: 'GamjaTech', githubId: 'octocat' });
-      expect(payload.exp - payload.iat).toBe(86400);
+    it('승인 대기(PENDING) 사용자의 액세스 토큰은 1분이다', () => {
+      const payload = part(
+        service.createAccessToken({ ...ACCESS, role: 'PENDING' }),
+        1,
+      );
+      expect(payload.exp - payload.iat).toBe(60);
     });
 
-    it('토큰마다 jti가 다르다', () => {
-      const a = part(service.createAccessToken('octocat'), 1).jti;
-      const b = part(service.createAccessToken('octocat'), 1).jti;
+    it('리프레시 토큰은 받은 번호와 마감을 그대로 담고 role은 담지 않는다', () => {
+      const claims = refreshClaims();
+      const payload = part(service.createRefreshToken(claims), 1);
+      expect(payload).toEqual({
+        ...claims,
+        type: 'refresh',
+        sub: SUBJECT,
+        iat: expect.any(Number),
+      });
+    });
+
+    it('액세스 토큰마다 jti가 다르다', () => {
+      const a = part(service.createAccessToken(ACCESS), 1).jti;
+      const b = part(service.createAccessToken(ACCESS), 1).jti;
       expect(a).not.toBe(b);
     });
   });
 
   describe('검증', () => {
-    it('유효한 액세스 토큰은 githubId를 돌려준다', () => {
-      expect(service.verify(service.createAccessToken('octocat'))).toBe(
-        'octocat',
+    it('유효한 토큰은 담긴 값을 돌려준다', () => {
+      expect(service.verifyAccess(service.createAccessToken(ACCESS))).toEqual(
+        ACCESS,
+      );
+      const claims = refreshClaims();
+      expect(service.verifyRefresh(service.createRefreshToken(claims))).toEqual(
+        claims,
       );
     });
 
-    it('유효한 리프레시 토큰도 같은 방식으로 통과한다(옛 동작: 둘을 구별하지 않는다)', () => {
-      expect(service.verify(service.createRefreshToken('octocat'))).toBe(
-        'octocat',
-      );
+    it('서로의 자리에서는 쓸 수 없다', () => {
+      expect(
+        service.verifyAccess(service.createRefreshToken(refreshClaims())),
+      ).toBeNull();
+      expect(
+        service.verifyRefresh(service.createAccessToken(ACCESS)),
+      ).toBeNull();
     });
 
     it('만료된 토큰은 null이다', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       try {
-        const token = service.createAccessToken('octocat');
+        const token = service.createAccessToken(ACCESS);
         vi.setSystemTime(Date.now() + 7201 * 1000);
-        expect(service.verify(token)).toBeNull();
+        expect(service.verifyAccess(token)).toBeNull();
       } finally {
         vi.useRealTimers();
       }
@@ -112,26 +147,23 @@ describe('JwtTokenService', () => {
 
     // 대조군: 아래 부정 케이스는 모두 이 토큰에서 한 가지만 어긋난다.
     // 이것이 통과하지 않으면 부정 케이스의 null이 의미가 없다.
+    const PAYLOAD = { type: 'access', ...ACCESS };
     it('기준 토큰(대조군)은 통과한다', () => {
-      expect(service.verify(forge({ githubId: 'octocat' }))).toBe('octocat');
+      expect(service.verifyAccess(forge(PAYLOAD))).toEqual(ACCESS);
     });
 
     // 옛 JwtProvider는 서명과 만료만 확인했고 sub는 보지 않았다. 옛 동작을 고정한다.
     it('sub가 달라도 통과한다(옛 동작)', () => {
-      const token = forge(
-        { githubId: 'octocat' },
-        { ...validOptions, subject: 'other' },
-      );
-      expect(service.verify(token)).toBe('octocat');
+      const token = forge(PAYLOAD, { ...validOptions, subject: 'other' });
+      expect(service.verifyAccess(token)).toEqual(ACCESS);
     });
 
-    // 옛 validateAccessToken은 이유를 구분하지 않고 false였다. 전부 null이다.
     it.each([
       [
         '다른 키로 서명',
         () =>
           forge(
-            { githubId: 'octocat' },
+            PAYLOAD,
             validOptions,
             new JwtService({ secret: Buffer.alloc(32, 'x') }),
           ),
@@ -139,78 +171,49 @@ describe('JwtTokenService', () => {
       [
         'payload를 바꿔치기(서명은 그대로)',
         () => {
-          const token = forge({ githubId: 'octocat' });
+          const token = forge(PAYLOAD);
           const [header, , signature] = token.split('.');
-          const forged = b64url({ ...part(token, 1), githubId: 'attacker' });
+          const forged = b64url({ ...part(token, 1), role: 'ADMIN' });
           return [header, forged, signature].join('.');
         },
       ],
-      // exp는 필수다([확정]). jsonwebtoken은 기본으로 요구하지 않는다.
-      [
-        'exp가 없음',
-        () => forge({ githubId: 'octocat' }, { subject: SUBJECT }),
-      ],
+      // jsonwebtoken은 exp를 기본으로 요구하지 않는다.
+      ['exp가 없음', () => forge(PAYLOAD, { subject: SUBJECT })],
       // 같은 키로 서명한 HS384·HS512도 기본 설정이면 통과한다. HS256만 받는다.
       [
         'HS384로 서명',
-        () =>
-          forge(
-            { githubId: 'octocat' },
-            { ...validOptions, algorithm: 'HS384' },
-          ),
+        () => forge(PAYLOAD, { ...validOptions, algorithm: 'HS384' }),
       ],
       [
         'alg가 none',
         () =>
-          `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url({ sub: SUBJECT, githubId: 'octocat', exp: nowSeconds() + 60 })}.`,
+          `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url({ ...PAYLOAD, sub: SUBJECT, exp: nowSeconds() + 60 })}.`,
       ],
-      ['githubId가 문자열이 아님', () => forge({ githubId: 123 })],
-      ['githubId가 없음', () => forge({})],
+      // 배포 전에 발급한 토큰은 type, role, sid가 없다. 다시 로그인해야 한다.
+      ['옛 형식(githubId만 있음)', () => forge({ githubId: 'octocat' })],
+      ['githubId가 문자열이 아님', () => forge({ ...PAYLOAD, githubId: 123 })],
+      ['모르는 role', () => forge({ ...PAYLOAD, role: 'ROOT' })],
+      ['sid가 없음', () => forge({ ...PAYLOAD, sid: undefined })],
       ['빈 문자열', () => ''],
       ['토큰 모양이 아님', () => 'not-a-jwt'],
       ['점 세 조각이지만 쓰레기', () => 'a.b.c'],
     ])('%s이면 null이다', (_name, makeToken) => {
-      expect(service.verify(makeToken())).toBeNull();
+      expect(service.verifyAccess(makeToken())).toBeNull();
     });
   });
 
-  describe('remainingSeconds', () => {
-    afterEach(() => vi.useRealTimers());
-
-    // 액세스 수명은 위에서 7200초로 넣었다. 시간을 고정해야 초 단위 계산을 정확히 비교할 수 있다.
-    const issueAt = (iso: string) => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(iso));
-      return service.createAccessToken('octocat');
-    };
-
-    it('남은 초를 버림으로 돌려준다', () => {
-      const token = issueAt('2030-01-01T00:00:00.000Z');
+  it('remainingSeconds는 남은 초를 버림으로 돌려주고 0보다 작아지지 않는다', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+      const token = service.createAccessToken(ACCESS);
       expect(service.remainingSeconds(token)).toBe(7200);
       vi.setSystemTime(new Date('2030-01-01T00:01:40.500Z'));
       expect(service.remainingSeconds(token)).toBe(7099);
-    });
-
-    it('1초가 안 남았으면 0이다', () => {
-      const token = issueAt('2030-01-01T00:00:00.000Z');
-      vi.setSystemTime(new Date('2030-01-01T01:59:59.500Z'));
-      expect(service.remainingSeconds(token)).toBe(0);
-    });
-
-    // verify와 달리 null이 아니라 예외다. 로그아웃은 이 예외를 그대로 밖으로 내보내 500이 된다(옛 동작).
-    it('만료된 토큰이면 던진다', () => {
-      const token = issueAt('2030-01-01T00:00:00.000Z');
       vi.setSystemTime(new Date('2030-01-01T02:00:01.000Z'));
-      expect(() => service.remainingSeconds(token)).toThrow();
-    });
-
-    it('서명이 틀린 토큰이면 던진다', () => {
-      const token = issueAt('2030-01-01T00:00:00.000Z');
-      const [header, payload] = token.split('.');
-      expect(() =>
-        service.remainingSeconds(`${header}.${payload}.bad-signature`),
-      ).toThrow();
-      expect(() => service.remainingSeconds('not-a-jwt')).toThrow();
-    });
+      expect(service.remainingSeconds(token)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

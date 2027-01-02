@@ -19,62 +19,28 @@ const BLOCKED_BOT_PATTERNS = [
   /cohere-ai/i,
 ];
 
-// 만료 n초 전부터 선제적으로 재발급
-const TOKEN_REFRESH_BUFFER_SECONDS = 60;
+// 백엔드가 멈춰도 페이지는 열려야 한다. 백엔드의 Redis 제한(1초)보다 길고, 같은 토큰을 다시 받아 주는 10초보다 짧아야 한다.
+const REISSUE_TIMEOUT_MS = 3000;
 
 /**
- * JWT payload의 exp 클레임을 디코딩합니다.
- * Edge 런타임에서 동작하도록 atob 사용.
+ * 백엔드에 토큰 재발급을 요청하고 응답의 Set-Cookie 헤더 배열을 반환합니다.
+ *
+ * 성공하면 새 토큰 두 개, 로그인이 끝났으면(403) 두 쿠키를 지우는 값이 옵니다.
+ * 네트워크 오류, 시간 초과, 5xx처럼 Set-Cookie가 없으면 빈 배열이고, 쿠키는 그대로 남아 다음 요청에서 다시 시도합니다.
  */
-function decodeJwtExp(token: string): number | null {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-
-    // base64url → base64 변환 후 패딩 추가 (JWT는 '=' 패딩 생략)
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-    const payload = JSON.parse(atob(padded));
-
-    return typeof payload.exp === "number" ? payload.exp : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 백엔드에 토큰 재발급을 요청하고, 성공 시 Set-Cookie 헤더 배열을 반환합니다.
- * 실패하면 null을 반환합니다.
- */
-async function reissueToken(request: NextRequest): Promise<string[] | null> {
+async function reissueToken(request: NextRequest): Promise<string[]> {
   const backendUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (!backendUrl) return null;
-
-  const cookieHeader = request.headers.get("cookie") ?? "";
-  const accessToken = request.cookies.get("authorization")?.value;
-
-  const reqHeaders: Record<string, string> = { cookie: cookieHeader };
-  if (accessToken) {
-    reqHeaders["authorization"] = `Bearer ${accessToken}`;
-  }
+  if (!backendUrl) return [];
 
   try {
     const res = await fetch(`${backendUrl}/api/auth/reissue`, {
       method: "POST",
-      headers: reqHeaders,
+      headers: { cookie: request.headers.get("cookie") ?? "" },
+      signal: AbortSignal.timeout(REISSUE_TIMEOUT_MS),
     });
-
-    if (!res.ok) return null;
-
-    // Next.js 16 (Node.js 18.18+) / Headers.getSetCookie 지원 여부를 방어적으로 확인 후 사용
-    const setCookies =
-      typeof (res.headers as { getSetCookie?: () => string[] }).getSetCookie === "function"
-        ? (res.headers as { getSetCookie: () => string[] }).getSetCookie()
-        : [];
-
-    return setCookies.length > 0 ? setCookies : null;
+    return res.headers.getSetCookie();
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -167,30 +133,17 @@ export async function proxy(request: NextRequest) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
-  // 2. 토큰 선제적 재발급 (만료 60초 전 ~ 만료 후)
-  const accessToken = request.cookies.get("authorization")?.value;
-  const refreshToken = request.cookies.get("refreshToken")?.value;
-
-  const shouldAttemptReissue = (() => {
-    if (!refreshToken) return false;
-    if (!accessToken) return true;
-
-    const exp = decodeJwtExp(accessToken);
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    if (exp === null) return true;
-    return exp - nowSeconds < TOKEN_REFRESH_BUFFER_SECONDS;
-  })();
-
-  if (shouldAttemptReissue) {
+  // 2. 토큰 재발급. 액세스 쿠키는 토큰과 함께 만료되므로, 쿠키가 없으면 만료된 것이다.
+  // 동시에 여러 요청이 재발급을 불러도 백엔드가 10초 동안 같은 토큰을 돌려준다.
+  if (!request.cookies.has("authorization") && request.cookies.has("refreshToken")) {
     const newSetCookies = await reissueToken(request);
 
-    if (newSetCookies) {
-      const forwardedHeaders = buildForwardedRequestHeaders(request, newSetCookies);
-      // 재발급 성공: 새 쿠키를 응답에 포함하고 현재 요청에도 반영하여
+    if (newSetCookies.length > 0) {
+      // 새 쿠키를 응답에 포함하고 현재 요청에도 반영하여
       // 같은 요청 내 Server Component / Route Handler와 auth 상태를 일치시킴
       const response = NextResponse.next({
         request: {
-          headers: forwardedHeaders,
+          headers: buildForwardedRequestHeaders(request, newSetCookies),
         },
       });
       // Set-Cookie가 포함된 응답은 CDN에 캐시되면 안 됨 (타 사용자에게 쿠키 전달 위험)
@@ -200,7 +153,6 @@ export async function proxy(request: NextRequest) {
       }
       return response;
     }
-    // 재발급 실패: 그대로 진행 → 하위 레이어(Server Action, RSC)에서 401 처리
   }
 
   // 3. API 경로는 캐시 없이 통과

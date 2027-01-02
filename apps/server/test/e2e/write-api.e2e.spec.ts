@@ -12,6 +12,7 @@ import { type Prisma } from '../../src/infra/prisma/generated/client.js';
 import { PrismaService } from '../../src/infra/prisma/prisma.service.js';
 import { ImageStorage } from '../../src/infra/storage/image-storage.js';
 import { InMemoryImageStorage } from '../../src/infra/storage/in-memory-image-storage.js';
+import { AuthService } from '../../src/modules/auth/auth.service.js';
 import { InMemoryTokenStore } from '../../src/modules/auth/in-memory-token-store.js';
 import { JwtTokenService } from '../../src/modules/auth/jwt-token.service.js';
 import { TokenStore } from '../../src/modules/auth/token-store.js';
@@ -116,6 +117,7 @@ describe.skipIf(!reachable)(
     let baseUrl: string;
     let prisma: PrismaService;
     let jwt: JwtTokenService;
+    let auth: AuthService;
     let realBefore: Awaited<ReturnType<typeof realRowCounts>> | undefined;
 
     let uid: string;
@@ -145,6 +147,7 @@ describe.skipIf(!reachable)(
       baseUrl = await app.getUrl();
       prisma = moduleRef.get(PrismaService);
       jwt = moduleRef.get(JwtTokenService);
+      auth = moduleRef.get(AuthService);
       realBefore = await realRowCounts();
     });
 
@@ -257,10 +260,18 @@ describe.skipIf(!reachable)(
       };
     }
 
-    const authorization = (who?: TestUser): Record<string, string> =>
-      who
-        ? { authorization: `Bearer ${jwt.createAccessToken(who.githubId)}` }
-        : {};
+    // 방금 재발급받은 것처럼 DB의 지금 role로 토큰을 만든다. 탈퇴해서 없는 사용자는 아직 만료되지 않은 토큰을 쓰는 셈이다.
+    async function authorization(
+      who?: TestUser,
+    ): Promise<Record<string, string>> {
+      if (!who) return {};
+      const { githubId } = who;
+      const row = await prisma.user.findUnique({ where: { githubId } });
+      const role = row?.role ?? 'USER';
+      return {
+        authorization: `Bearer ${jwt.createAccessToken({ githubId, role, sid: 'e2e' })}`,
+      };
+    }
 
     // 진짜 HTTP로 JSON을 주고받는다. 본문이 없는 요청에는 content-type을 붙이지 않는다.
     async function call(
@@ -272,7 +283,7 @@ describe.skipIf(!reachable)(
       const res = await fetch(`${baseUrl}${path}`, {
         method,
         headers: {
-          ...authorization(who),
+          ...(await authorization(who)),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         // GET에는 본문을 붙이지 않는다(본문이 없는 요청이다).
@@ -293,7 +304,7 @@ describe.skipIf(!reachable)(
       form.append(field, new Blob([PNG]), fileName);
       const res = await fetch(`${baseUrl}${path}`, {
         method,
-        headers: authorization(who),
+        headers: await authorization(who),
         body: form,
       });
       return { status: res.status, body: await res.json() };
@@ -746,6 +757,11 @@ describe.skipIf(!reachable)(
       });
       expect(storage.files.size).toBe(2); // 글 이미지 하나, 프로필 이미지 하나
 
+      // 탈퇴하는 기기가 아닌 다른 기기의 로그인
+      const phone = await auth.startLogin({
+        githubId: mate.githubId,
+        role: 'USER',
+      });
       const withdrawn = await call('DELETE', '/api/v1/users/me/withdraw', mate);
       expect(withdrawn).toMatchObject({
         status: 200,
@@ -774,12 +790,34 @@ describe.skipIf(!reachable)(
       expect(
         await prisma.user.count({ where: { userId: author.userId } }),
       ).toBe(1);
-      // 같은 토큰은 더 쓸 수 없다(사용자가 없다).
-      const stale = await call('GET', '/api/v1/users/me/role', mate);
-      expect(stale).toMatchObject({
-        status: ErrorCode.AUTHENTICATION_FAILED.status,
-        body: { data: ErrorCode.AUTHENTICATION_FAILED.code },
+      // 같은 GitHub 계정으로 재가입해도 다른 기기에 남은 옛 토큰으로 새 계정에 들어갈 수 없다.
+      await prisma.user.create({
+        data: {
+          githubId: mate.githubId,
+          name: '재가입',
+          nickname: mate.nickname,
+          role: 'PRE_REGISTER',
+          ...row,
+        },
       });
+      await expect(auth.reissue(phone.refreshToken)).rejects.toMatchObject({
+        errorCode: ErrorCode.JWT_NOT_FOUND,
+      });
+      await prisma.user.delete({ where: { githubId: mate.githubId } });
+      // 만료되지 않은 토큰은 가드를 지나지만, 사용자가 없어서 읽기도 쓰기도 되지 않는다.
+      expect(
+        await call('GET', '/api/v1/users/me/get/profile', mate),
+      ).toMatchObject({ status: 404, body: { code: 'U001' } });
+      for (const [path, body] of [
+        [`/api/v1/likes/${others.postId}`],
+        [`/api/v1/comment/${others.postId}/comments`, { content: '탈퇴 뒤' }],
+        ['/api/v1/intros', { content: `e2e 소개 ${uid}` }],
+      ] as const) {
+        expect(await call('POST', path, mate, body), path).toMatchObject({
+          status: 404,
+          body: { code: 'U001' },
+        });
+      }
     });
 
     it('자기소개를 쓴 사람의 탈퇴는 옛 서버처럼 실패하고 아무것도 지워지지 않는다', async () => {

@@ -5,8 +5,8 @@ import { GithubTokenStore } from '../github-token/github-token-store.js';
 import { ProfileImageService } from '../profile-image/profile-image.service.js';
 import { UserRepository } from '../user/user.repository.js';
 import { GithubClient } from '../../infra/github/github-client.js';
-import { JwtTokenService } from './jwt-token.service.js';
-import { TokenStore } from './token-store.js';
+import { AuthService } from './auth.service.js';
+import type { IssuedTokens } from './token-store.js';
 
 const AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 
@@ -37,8 +37,7 @@ export class GithubLoginService {
   constructor(
     private readonly github: GithubClient,
     private readonly users: UserRepository,
-    private readonly jwt: JwtTokenService,
-    private readonly tokens: TokenStore,
+    private readonly auth: AuthService,
     private readonly githubTokens: GithubTokenStore,
     private readonly profileImages: ProfileImageService,
     private readonly config: ConfigService<EnvironmentVariables, true>,
@@ -65,10 +64,8 @@ export class GithubLoginService {
   }
 
   // 승인 화면에서 돌아온 code로 로그인을 마친다(옛 OAuth2LoginSuccessHandler 순서 그대로):
-  // 사용자 만들기 → 액세스·리프레시 토큰 발급 → 리프레시 토큰 교체. GitHub 호출이 실패하면 던진다.
-  async login(
-    code: string,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  // 사용자 만들기 → 로그인 시작(액세스·리프레시 토큰 발급). GitHub 호출이 실패하면 던진다.
+  async login(code: string): Promise<IssuedTokens> {
     const githubToken = await this.github.exchangeCode(code);
     const profile = await this.github.fetchProfile(githubToken);
     const githubId = `g_${profile.id}`;
@@ -85,13 +82,10 @@ export class GithubLoginService {
       });
     }
 
-    const accessToken = this.jwt.createAccessToken(githubId);
-    const refreshToken = this.jwt.createRefreshToken(githubId);
-    await this.tokens.rotateRefreshToken(
+    const tokens = await this.auth.startLogin({
       githubId,
-      refreshToken,
-      this.config.get('REFRESH_TOKEN_TTL_SECONDS', { infer: true }),
-    );
+      role: existing?.role ?? 'PRE_REGISTER',
+    });
 
     // GitHub 토큰은 로그인할 때마다(새 사용자도 기존 사용자도) 저장해서 덮어쓴다. 글 쓰기가 사용자의 저장소에 커밋할 때 쓴다(옛 GithubPostLoginHandler).
     // 응답은 이 일을 기다리지 않는다. 실패는 아래에서 삼킨다(옛 동작: 로그만 남는다).
@@ -107,7 +101,7 @@ export class GithubLoginService {
     // 위 둘과 마찬가지로 기다리지 않고 실패는 아래에서 삼킨다. 옛 코드는 이 일이 던지면 그 뒤의 토큰 저장을 건너뛰었지만 새 코드는 셋이 서로 상관없다.
     void this.attachAvatar(githubId, profile.avatarUrl);
 
-    return { accessToken, refreshToken };
+    return tokens;
   }
 
   // 로그인은 이미 성공했으므로 어떤 실패도 던지지 않고 로그만 남긴다(improvement-candidates.md 16번).

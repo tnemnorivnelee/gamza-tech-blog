@@ -2,6 +2,7 @@ jest.mock("next/headers", () => ({
   cookies: jest.fn(),
   headers: jest.fn(),
 }));
+jest.mock("@/lib/relaySetCookies", () => ({ relaySetCookies: jest.fn() }));
 
 const originalBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -59,6 +60,11 @@ describe("logoutActions", () => {
 
     expect(cookieStore.delete).toHaveBeenCalledWith("authorization");
     expect(cookieStore.delete).toHaveBeenCalledWith("refreshToken");
+
+    // 백엔드가 준 만료 쿠키(Domain 포함)를 브라우저로 전달한다
+    const { relaySetCookies } = await import("@/lib/relaySetCookies");
+    const response = await (global.fetch as jest.Mock).mock.results[0].value;
+    expect(relaySetCookies).toHaveBeenCalledWith(response.headers);
   });
 
   it("응답이 실패면 쿠키를 삭제하고 예외를 던져야 함", async () => {
