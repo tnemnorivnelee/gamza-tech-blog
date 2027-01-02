@@ -116,6 +116,7 @@ pnpm --filter @gamza/web test                            # 한 앱만(@gamza/ser
 
 - [`docs/backend-plan.md`](docs/backend-plan.md): 구현 계획과 결정 이유(진실의 원천)
 - [`docs/infra-plan.md`](docs/infra-plan.md): 배포 구성, 인프라 결정, 확인한 것, 남은 일
+- [`docs/improvements.md`](docs/improvements.md): 이전 백엔드에서 개선된 점 요약(제목을 누르면 상세 기록으로 이동)
 - [`docs/improvement-candidates.md`](docs/improvement-candidates.md): 옮기면서 찾은 개선 후보
 - [`docs/infra-notes.md`](docs/infra-notes.md): 코드에 드러나지 않는 인프라 사실
 - [`docs/porting-principle.md`](docs/porting-principle.md): 1차(이식) 때 쓴 원칙(기록)
